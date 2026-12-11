@@ -433,6 +433,15 @@ rebuilt (`ca5986a4…`), patch regenerated + clean-apply verified; v29 images (`
 `init 8716f7a7…`) prepared, flash pending. Expected on verification: banner + `about()` output in the
 recovered pstore log, or silence proving userspace never wrote to the console.
 
+**v29 verified (2026-12-11 night): userspace runs.** Recovered pstore log contains the mirrored console
+text: `user space: /sbin/launchd, pid 1, a program of this repository`, `processors 1`,
+`memory     4863 MB`, `the kernel ran exec, devfs and the console for it: all is well.`,
+`a shell on the console: help lists what it can do` — then silence (the shell blocks reading
+`/dev/console`; no input device yet). Also seen on screen during the run: the white-flash test paint
+(top rows) **was visible** — scanout is alive at framebuffer-map time; console text after it is not
+(fg-color/format suspect, under investigation). The kernel+userspace stack is functionally complete;
+remaining frontiers are display output and console input.
+
 Display audit (host-side): no GenieZone, IOMMU, or clock-gating code in the kernel's early path; the board
 backlight driver is SOFT/none on klee and never touches DSI registers. Discriminator prepared (v27): the
 kernel paints the top 200 framebuffer rows solid white right after mapping the framebuffer in

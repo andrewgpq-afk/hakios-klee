@@ -423,6 +423,15 @@ other than cache visibility (next: audit what kernel/GZ init touches around the 
 With log persistence working, the init shell's post-`execve` behaviour can be debugged from code+log
 instead of photos.
 
+Display audit (host-side): no GenieZone, IOMMU, or clock-gating code in the kernel's early path; the board
+backlight driver is SOFT/none on klee and never touches DSI registers. Discriminator prepared (v27): the
+kernel paints the top 200 framebuffer rows solid white right after mapping the framebuffer in
+`initialize_screen` (temporary bring-up hack, in `0008-klee-crumbs.patch`). If the panel flashes white
+during a full run, scanout is alive and the issue is in the console write path; if it stays black, scanout
+or backlight is dead before the console ever writes — pointing at GenieZone/hypervisor or clock/power
+state inherited from LK that the kernel must explicitly keep. Images `boot d31b8338… / init 66580282…`,
+flash pending phone return.
+
 ## 2026-12-11 (evening) — full run: silent after `execve`, pstore log ends at checkpoint 91
 
 Checkpoint-0 payload (proven kernel/loader, `loader_return_after=120`, `init_boot.img` SHA-256 `02606d8f…`):

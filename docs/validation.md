@@ -283,3 +283,13 @@ hakios: execve(/sbin/launchd) returned 0
 recount fix, loader pstore) into the `hakios-xnu-kernel` build so this repo's own kernel reaches cp91, bisect
 the `hakios-uefi` U-Boot hang, and find why the `f6255b6` loader build's return trampoline faults. Launchd
 userspace past `execve` remains unproven (screen goes black; dyld/libSystem boundary per the prior workspace).
+
+## 2026-12-11 (evening) — full run: silent after `execve`, pstore log ends at checkpoint 91
+
+Checkpoint-0 payload (proven kernel/loader, `loader_return_after=120`, `init_boot.img` SHA-256 `02606d8f…`):
+screen flashed the loader text then went blank and never came back within 150 s (no loader return, no error
+dump). After recovery to Android, the proven kernel's pstore log was recovered from the ramoops console ring —
+it ends at checkpoint 91 with `hakios: execve(/sbin/launchd) returned 0` and nothing after: no panic, no dyld
+lines. So the kernel completes the process replacement and then runs silent with the display off; whether the
+stub launchd in the RAM root exits, blocks, or faults silently is the next question (its log would only appear
+if it could print). `loader_return_after` does not fire on this path — no return to the loader within 150 s.

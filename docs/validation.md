@@ -433,6 +433,13 @@ rebuilt (`ca5986a4…`), patch regenerated + clean-apply verified; v29 images (`
 `init 8716f7a7…`) prepared, flash pending. Expected on verification: banner + `about()` output in the
 recovered pstore log, or silence proving userspace never wrote to the console.
 
+**v29 verified:** banner recovered from pstore (`user space: /sbin/launchd, pid 1 … memory 4863 MB …
+a shell on the console`) — userspace runs and blocks on console input. The same run's white-flash paint
+(top 200 rows at framebuffer map) **was visible** on the panel before blanking: scanout is alive at
+console init and dies later. v30 adds white bands at cp84 (rows 800–1000, after `drivers_init`) and cp88
+(rows 1800–2000, before execve) to bracket the death point in one run (kernel `c33f76e1…`, images
+`boot 8e605363… / init 1fe7c546…`, flash pending).
+
 **v29 verified (2026-12-11 night): userspace runs.** Recovered pstore log contains the mirrored console
 text: `user space: /sbin/launchd, pid 1, a program of this repository`, `processors 1`,
 `memory     4863 MB`, `the kernel ran exec, devfs and the console for it: all is well.`,

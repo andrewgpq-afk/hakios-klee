@@ -423,6 +423,16 @@ other than cache visibility (next: audit what kernel/GZ init touches around the 
 With log persistence working, the init shell's post-`execve` behaviour can be debugged from code+log
 instead of photos.
 
+**v28 mirrored-console test (negative for banner):** console chars mirrored into the RAM loader log only;
+no init banner survived, because nothing rewrites the ramoops zone after userspace starts (no checkpoint
+past 91 in a full run, and the 120 s `loader_return_after` timer never reclaimed the loader either —
+still unexplained). v29 therefore mirrors each console char straight into the ramoops ring as well
+(`loader_console_mirror()` in `loader_return.c`, called from `gc_putchar` for plain text; the next
+`loader_pstore_write` rewrites the zone from the RAM ring, which holds the same characters). Kernel
+rebuilt (`ca5986a4…`), patch regenerated + clean-apply verified; v29 images (`boot 052d69b8…`,
+`init 8716f7a7…`) prepared, flash pending. Expected on verification: banner + `about()` output in the
+recovered pstore log, or silence proving userspace never wrote to the console.
+
 Display audit (host-side): no GenieZone, IOMMU, or clock-gating code in the kernel's early path; the board
 backlight driver is SOFT/none on klee and never touches DSI registers. Discriminator prepared (v27): the
 kernel paints the top 200 framebuffer rows solid white right after mapping the framebuffer in

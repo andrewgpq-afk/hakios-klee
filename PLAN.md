@@ -38,7 +38,7 @@ hard rules.
 
 ## 3. Order of work
 
-### Step 0 — bootloader reality check (DONE 2026-12-11, **BLOCKED: reported locked**)
+### Step 0 — bootloader reality check (DONE 2026-12-11, **unlocked, spoofed by Fenrir**)
 Ran `adb reboot bootloader` → `fastboot getvar all` → `fastboot reboot`; phone came back to Android, nothing written.
 
 ```
@@ -53,16 +53,41 @@ Android side: ro.boot.flash.locked=1  ro.boot.verifiedbootstate=green
 
 `fastboot oem device-info` is not implemented on this LK (unknown command).
 
-**Interpretation:** LK *and* Android both report locked with a green verified-boot state. An Android-side "bootloader
-spoofer" module (Play Integrity / LSPosed) only rewrites props — it cannot change what LK reports over fastboot. So as of
-now `fastboot boot` and `fastboot flash` will be refused, and the native HakiOS path cannot be tested.
-`ro.oem_unlock_supported=0` also suggests the OEM-unlocking toggle may be hidden until a Xiaomi account is bound.
+**Why it still says locked:** the phone runs
+[`R0rt1z2/fenrir`](https://github.com/R0rt1z2/fenrir), a MediaTek `bl2_ext` PoC. It patches `sec_get_vfy_policy()` to
+return 0 — so the Preloader/LK stop verifying images — and, by design, **spoofs the reported lock state as locked** so
+strong-integrity checks pass on an unlocked phone. The values above are that spoof, not a locked bootloader.
 
-**Unblock:** official Xiaomi unlock (Developer options → Mi Unlock status / OEM unlocking → bind account → wait the
-required days → Mi Unlock Tool). It **wipes data**. Until then the plan can proceed on everything that does not need the
-bootloader: repo, device package, memory map, build, tracker entry, and the kleetool debug CLI.
+**Consequences for us:**
+- **`fastboot boot` does not exist on this LK.** Proven 2026-12-11 with the phone's own stock `boot_a.img`:
+  `Sending 'boot.img' (65536 KB) OKAY` then `Booting FAILED (remote: 'unknown command')`. The image downloads fine and
+  the command is rejected — so this is a missing command, not a lock refusal. **The RAM-only boot path (HakiOS
+  `fastboot boot`, UniXNU `fastboot boot`) is unavailable on klee.**
+- Therefore the native route is **slot B**: flash `boot_b`/`init_boot_b`, `fastboot set_active b`, `fastboot reboot`;
+  recover with `fastboot set_active a`. Every boot iteration costs one flash, so the debug log (step 5) matters more,
+  and a bad image must always be recoverable from slot A.
+- Fenrir's supported list has `dash` (POCO X8 Pro **Max**) and `rodin`; the build on this phone is reported by the owner
+  to support `klee`. Treat LK behaviour as "verify each step" anyway.
+- We did not flash `lk`. Do not flash a stock or re-patched `lk` casually: it is what keeps verification off, and a
+  wrong one can relock or brick.
+- Keep a full `lk_a`/`lk_b`, `preloader_raw`, `vbmeta`, `boot` backup before anything writes.
 
-### Step 1 — memory map and board details
+### Step 0b — slot layout (owner decision, 2026-12-11)
+**Android stays on slot `a`; the port goes to slot `b`; switch with `fastboot set_active a|b`.**
+That is the rodin layout (iRinOS): HyperOS on `a` untouched, the port on `b`.
+
+Before the first write to slot `b`, back up (read via root/KernelSU, store outside the repo):
+`boot_b`, `init_boot_b`, `vendor_boot_b`, `dtbo_b`, `vbmeta_b`, `vbmeta_system_b`, `vbmeta_vendor_b`, `lk_b`,
+`preloader_raw`, `nvram`, `nvdata`, `persist`. Verify each dump's size against the GPT before trusting it.
+
+`fastboot flash boot_b` needs a 64 MiB-max image (`partition-size:boot_b = 0x04000000`); `init_boot_b` is 8 MiB.
+Nothing is written until the image exists and has been through a host test.
+
+### Step 0c — build environment (open)
+The kernel/UEFI build needs Linux (`make phone`, clang, u-boot build). On this Windows machine the practical options are
+WSL2, a Linux VM, or the project's GitHub Actions workflow. Decide before step 2.
+
+
 - Files: `docs/device-proc-iomem.txt` ← `/proc/iomem` (already readable here), `board.dts` (`loader.fb-base`,
   `boot.bootargs`, `boot.cpus`), `soc.dtsi` (copy as-is: GIC `0x0c400000/0x0c440000`, UFS `0x112b0000`, PSCI smc,
   8 cores, `small-cores = 0x70`).

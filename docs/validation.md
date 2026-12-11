@@ -234,3 +234,17 @@ and the `stage3` line, not a recovered XNU log.
 Next: a checkpoint-0 (full-run) payload with `loader_return_after=90` in `init_boot_b` (signed, `avbtool`-verified),
 `boot_b` unchanged — aiming for the Dec-10 frontier (checkpoint 91, `/sbin/launchd` `execve` returns 0) with this
 repo's kernel build.
+
+## 2026-12-11 (evening) — full run faults in the loader return path
+
+The checkpoint-0 payload (same command line plus `loader_return_after=90`; `init_boot_b` SHA-256 `52bd748a…`)
+booted through the same proven chain — pmsg again ends at `stage3: hakios load OK -> launching loader.efi` — and
+then faulted. The screen showed a U-Boot exception dump from inside the UEFI loader image (photo captured by the
+owner): ESR `0xbe000011`, faulting code around `MSR TTBR0_EL1` / `MOV X0,#1` (the loader-return sequence),
+`UEFI image [0x232865000:0x2337ff16f]`, ending `### ERROR ### Please RESET the board ###`. The XNU console ring
+was overwritten by Android's next boot before it could be pulled, so how far XNU itself got past the handoff is
+not log-confirmed — only that the fault is on the loader side of the return, not in U-Boot or LK.
+
+Next step: retry the full run without `loader_return_after` (plain boot to launchd attempt or hang, screen log as
+the channel), or stop at checkpoint 88/91 to separate kernel progress from the return path. Phone recovered to
+Android on slot `a` afterwards; slot B holds v5 `boot_b` + v6 `init_boot_b`.

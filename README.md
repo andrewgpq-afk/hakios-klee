@@ -1,28 +1,42 @@
+<div align="center">
+
+<img src="docs/assets/poco-x8-pro.png" alt="POCO X8 Pro" width="300">
+
 # hakios-klee
 
-HakiOS device package for the **POCO X8 Pro (`klee`, MediaTek MT6899)** — Apple's open-source Darwin/XNU kernel on
-this phone, booting from RAM.
+**HakiOS / Darwin XNU on the POCO X8 Pro (`klee`, MediaTek MT6899)**
+
+Apple's open-source Darwin/XNU kernel, booting bare-metal on this phone from slot B — Android stays on slot A.
+
+![XNU](https://img.shields.io/badge/XNU-12377.121.6-4479d4?style=for-the-badge)
+![Boot](https://img.shields.io/badge/boot-checkpoint%2091%20%C2%B7%20execve%200-brightgreen?style=for-the-badge)
+![SoC](https://img.shields.io/badge/SoC-MT6899-8957e5?style=for-the-badge)
+![GPU](https://img.shields.io/badge/GPU-Mali--G720%20MC8-2ea043?style=for-the-badge)
+![Device](https://img.shields.io/badge/device-2511FPC34G-d29922?style=for-the-badge)
 
 Derived from [`YuriRinkashime/hakios-rodin`](https://github.com/YuriRinkashime/hakios-rodin) (POCO X7 Pro, same MT6899),
-which boots XNU `12377.121.6` bare-metal to `/sbin/launchd` on that phone.
+which boots XNU bare-metal to `/sbin/launchd` on that phone.
+
+</div>
 
 ## Status
 
-**Early bring-up. Checkpoint 91 reproduced with this repo's signed packaging (2026-12-11): the full chain
-LK → U-Boot → loader → XNU runs to `execve(/sbin/launchd) returned 0`.** Launchd userspace past `execve` is
-unproven (screen goes black). See `docs/validation.md` for what is proven and how.
+**Checkpoint 91 reproduced with this repo's signed packaging (2026-12-11): LK → U-Boot → loader → XNU runs to
+`execve(/sbin/launchd) returned 0`, kernel text + init shell prompt visible on the panel.** Launchd userspace
+past `execve` is being brought up (init shell runs; no input device yet). See `docs/validation.md` for the
+full evidence trail.
 
 | Area | State | Note |
 |---|---|---|
-| Boot chain | **boots to checkpoint 91 (repo kernel build)** | crumb sites 70–91 ported into the local XNU tree and rebuilt: cp73 + cp91 hold, `execve(/sbin/launchd) returned 0`. Remaining build gap: `hakios-uefi`-built U-Boot hang root-caused to CRLF in the env text file (fixed to LF + `.gitattributes`; rebuilt, flash verification pending) |
-| Memory map | **verified** | `/proc/iomem` + `/chosen`: 8 GiB, 5.87 GiB exposed in 3 clean banks |
-| Display | **U-Boot console prepared** | framebuffer `0xfc990000`, 1268×2756, stride 1280×4 (unconfirmed) |
-| Storage | not started | UFS `0x112b0000` (same controller as rodin) |
-| Touch | not started | **Novatek** `NVT-ts-spi` on spi1 — differs from rodin's Goodix |
-| Buttons | not started | MT6363 PMIC keys |
-| GPU | not started | Mali-G720 MC8 (CSF, Panthor/PanVK) |
-| Wi-Fi | not started | MediaTek Connac2x (MT7902 class) |
-| Audio | not started | MT6368 (`mt6899-mt6368`) |
+| Boot chain | ![cp91](https://img.shields.io/badge/checkpoint-91-brightgreen) | Repo-built U-Boot + loader + kernel: cp73/cp91 hold, `execve` 0, log survives in pstore |
+| Memory map | ![verified](https://img.shields.io/badge/verified-brightgreen) | `/proc/iomem` + `/chosen`: 8 GiB, 5.87 GiB exposed in 3 clean banks |
+| Display | ![console visible](https://img.shields.io/badge/console-visible-brightgreen) | Kernel text + shell prompt on panel (alpha fix); framebuffer `0xfc990000`, 1268×2756, stride 5120 |
+| Storage | ![not started](https://img.shields.io/badge/not%20started-lightgrey) | UFS `0x112b0000` (same controller as rodin) |
+| Touch | ![not started](https://img.shields.io/badge/not%20started-lightgrey) | **Novatek** `NVT-ts-spi` on spi1 — differs from rodin's Goodix |
+| Buttons | ![not started](https://img.shields.io/badge/not%20started-lightgrey) | MT6363 PMIC keys |
+| GPU | ![not started](https://img.shields.io/badge/not%20started-lightgrey) | Mali-G720 MC8 (CSF, Panthor/PanVK) |
+| Wi-Fi | ![not started](https://img.shields.io/badge/not%20started-lightgrey) | MediaTek Connac2x (MT7902 class) |
+| Audio | ![not started](https://img.shields.io/badge/not%20started-lightgrey) | MT6368 (`mt6899-mt6368`) |
 
 ## Building
 

@@ -2,8 +2,8 @@
 
 ## iOSOnAnd tracker
 
-This port's per-phone status is on the iOSOnAnd tracker: https://hackios.appaiproxy.com/device/klee (device slug `klee`,
-repo `OWNER/hakios-klee`).
+This port's per-phone status is on the iOSOnAnd tracker: https://hackios.appaiproxy.com/device/poco-x8-pro (device slug
+`poco-x8-pro`, repo `andrewgpq-afk/hakios-klee`).
 Follow the `iosonand-tracker` skill (`.claude/skills/iosonand-tracker/SKILL.md`; latest at
 https://hackios.appaiproxy.com/SKILL.md):
 

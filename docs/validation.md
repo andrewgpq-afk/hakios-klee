@@ -357,6 +357,23 @@ from the `hakios-uefi` tree with the LF env and repacked (v22: `boot.img` SHA-25
 `init_boot.img` `a4e297ef…`, both `avbtool`-verified) — **flash verification pending** (phone disconnected
 mid-session). Expected on flash: strip → bootcmd → loader screen → `STOPPED AT CHECKPOINT 50`.
 
+## 2026-12-11 (night) — all-repo-built images prepared; loader FB fallback restored
+
+While the phone was disconnected, the fully repo-built chain was packaged and host-verified, ready to flash:
+
+- `slot-b-repo-cp91`: our U-Boot (LF env) + our loader (v20: fb_base sync + hold loop) + our rebuilt kernel
+  (cp91 payload). `boot.img` `85127f19…`, `init_boot.img` `52d8695e…`.
+- `slot-b-repo-full`: same builds, checkpoint-0 payload with `loader_return_after=120`.
+  `boot.img` `bb7a686e…`, `init_boot.img` `8458acdf…`.
+- `slot-b-v23`: as repo-cp91 but with the proven loader's klee framebuffer fallback restored into the
+  `f6255b6` loader.c (GOP-null check, pixel-format print, `SCREEN.base == 0` → klee platform FB at
+  `0xfc990000`, stride 5120) — loader now 98,816 bytes. `boot.img` `6af43937…`, `init_boot.img` `a82548af…`.
+
+None of these has been flashed yet (phone offline). Flash order when it returns: v22 (U-Boot LF proof, cp50)
+→ v23 (all-repo cp91) → repo-full. `video_console.c` differs between proven and `f6255b6` trees only by the
+boot-logo bar hunk, so the blank-after-handoff display behaviour is shared with the proven chain (scanout
+frontier), not a build regression.
+
 ## 2026-12-11 (evening) — full run: silent after `execve`, pstore log ends at checkpoint 91
 
 Checkpoint-0 payload (proven kernel/loader, `loader_return_after=120`, `init_boot.img` SHA-256 `02606d8f…`):

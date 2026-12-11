@@ -8,14 +8,13 @@ which boots XNU `12377.121.6` bare-metal to `/sbin/launchd` on that phone.
 
 ## Status
 
-**Early bring-up. This repo's signed slot-B images boot the full chain LK → U-Boot → loader → XNU; a full run
-currently faults in the loader's return path after the XNU handoff.** The prior workspace's chain reached
-checkpoint 91 (`/sbin/launchd` `execve` returned 0) on 2026-12-10. See `docs/validation.md` for what is proven
-and how.
+**Early bring-up. Checkpoint 91 reproduced with this repo's signed packaging (2026-12-11): the full chain
+LK → U-Boot → loader → XNU runs to `execve(/sbin/launchd) returned 0`.** Launchd userspace past `execve` is
+unproven (screen goes black). See `docs/validation.md` for what is proven and how.
 
 | Area | State | Note |
 |---|---|---|
-| Boot chain | **boots to XNU; return-path fault under investigation** | test-key-signed images chain through LK; proven U-Boot binary launches `loader.efi` (`stage3: hakios load OK`); full run faults in loader return (U-Boot ESR dump, photo in validation.md); `hakios-uefi`-built U-Boot hangs before bootcmd |
+| Boot chain | **boots to checkpoint 91** | proven U-Boot + loader + kernel packaged by `tools/mkimages.py --avb`; pstore log shows cp88→91, `execve` 0. Open gaps vs proven builds: `f6255b6` loader return-trampoline fault, `f6255b6` kernel blanks after cp57 (no crumb sites/recount fix), `hakios-uefi` U-Boot hangs before bootcmd |
 | Memory map | **verified** | `/proc/iomem` + `/chosen`: 8 GiB, 5.87 GiB exposed in 3 clean banks |
 | Display | **U-Boot console prepared** | framebuffer `0xfc990000`, 1268×2756, stride 1280×4 (unconfirmed) |
 | Storage | not started | UFS `0x112b0000` (same controller as rodin) |

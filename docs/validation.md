@@ -248,3 +248,38 @@ not log-confirmed — only that the fault is on the loader side of the return, n
 Next step: retry the full run without `loader_return_after` (plain boot to launchd attempt or hang, screen log as
 the channel), or stop at checkpoint 88/91 to separate kernel progress from the return path. Phone recovered to
 Android on slot `a` afterwards; slot B holds v5 `boot_b` + v6 `init_boot_b`.
+
+## 2026-12-11 (evening) — checkpoint 91 reproduced with this repo's packaging
+
+Bisecting the f6255b6 kernel/loader builds (cp50 and cp57 hold; cp73/cp83/full go blank after the loader screen)
+showed three separate gaps vs the proven Dec-8–10 chain, all in *builds*, not in this repo's packaging:
+
+- **Loader:** the `f6255b6`-built `loader.efi` faults in its return trampoline (`MSR TTBR0_EL1` sequence, ESR
+  `0xbe000011`) on the first `loader_return`; the proven loader (94,208 bytes, extracted from the Dec-10 image)
+  returns cleanly. Same kernel, same payload — only the loader binary swapped.
+- **Kernel:** the `f6255b6` kernel has no checkpoint sites past 57 (`loader_checkpoint` calls end in
+  `video_console.c`) and lacks the recount CPU-kind fix, so it runs blind after cp57 and blanks. The proven
+  scratch kernel has crumb sites 70–91 and the fix (`recount_topo_count(RCT_TOPO_CPU_KIND)` →
+  `RECOUNT_CPU_KIND_COUNT`).
+- **U-Boot:** the `hakios-uefi`-built binary hangs after `board_late_init`, before bootcmd (pmsg `stage2b` with
+  no `stage2c`); the proven `android-tools` build does not.
+
+With proven U-Boot + proven loader + proven kernel packaged by this repo's `tools/mkimages.py --avb`
+(`init_boot.img` SHA-256 `e17bdf24…`, checkpoint-91 payload), the phone reproduced the Dec-10 frontier — loader
+screen photo, `STOPPED AT CHECKPOINT 91`, pstore log tail:
+
+``
+--- pstore: checkpoint 88 ---
+--- pstore: checkpoint 90 ---
+hakios: execve(/usr/appleinternal/sbin/launchd.development) returned 2
+--- pstore: checkpoint 90 ---
+HAKIOS_EXEC_DEBUG load_machfile lret=0 error=0 path=/sbin/launchd magic=0xfeedfacf cputype=16777228 cpusubtype=0 filetype=2 ncmds=12
+hakios: execve(/sbin/launchd) returned 0
+--- pstore: checkpoint 91 ---
+--- pstore: return to loader ---
+``
+
+(`cpus=1 bootcpu=0`, 2026-12-11, POCO X8 Pro 2511FPC34G.) Open work: port the proven kernel patches (crumbs,
+recount fix, loader pstore) into the `hakios-xnu-kernel` build so this repo's own kernel reaches cp91, bisect
+the `hakios-uefi` U-Boot hang, and find why the `f6255b6` loader build's return trampoline faults. Launchd
+userspace past `execve` remains unproven (screen goes black; dyld/libSystem boundary per the prior workspace).

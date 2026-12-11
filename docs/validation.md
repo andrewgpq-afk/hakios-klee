@@ -172,3 +172,42 @@ init_boot: Successfully verified sha256 hash of init_boot.img for image of 70205
 **These signed images have not been flashed yet** — slot B still holds the footer-less pair above. Flashing them
 (and confirming the chain reaches XNU) is the next step; it writes only `boot_b`/`init_boot_b`, never `lk`,
 `preloader` or `vbmeta`.
+
+## 2026-12-11 (later) — signed images flashed: LK + U-Boot + HKUB staging work, hang before bootcmd
+
+The signed pair above (v1) was flashed to slot B and booted. LK accepted `boot_b` and jumped to U-Boot — the
+footer fix works. U-Boot's pmsg breadcrumbs (recovered from Android after each attempt) show:
+
+``
+[KLEE-uboot] stage2: reloc=0x6cb82000 top=0x6cc00000 wdt=0x0000017c->0x0000017c
+[KLEE-uboot] fdt=0x47c80000 rd=0x66f00000..0x693eea28 w0=0x184c2102
+[KLEE-uboot] hkub=0x6794129b -> stage=0x60000000 sz=0x6b0c00 (7015424 B)
+``
+
+then nothing: no `stage3` ok/fail line, screen frozen on the diagnostic strip. A v2 pair built to the proven
+Dec 8–10 shape (LZ4-legacy U-Boot kernel, loader-first packed HKUB, `mkpayload.py` XNUP with kernel-first entry,
+loader rebuilt with `PAYLOAD_BASE=0xAC000000`, checkpoint 50; `boot.img` SHA-256 `88cedb16…`, `init_boot.img`
+`9a6dc58b…`, both `avbtool verify_image`-clean) behaved identically.
+
+Two differences from the proven chain were found and fixed in the U-Boot profile:
+
+- **DRAM bank order.** `fdtdec_setup_mem_size_base` takes ram_base/ram_size from the *first* memory bank, so with
+  low-DRAM first `gd->ram_top` was `0x6cc00000` and U-Boot relocated into the low bank, outside the payload
+  window's bank. The proven DTS lists the mid-DRAM bank first (`top=0xb7000000`, `reloc=0xb6f82000`). Bank order
+  fixed to match (verified in the embedded DTB of the rebuilt binary).
+- **Breadcrumbs.** `board_late_init` done (`stage2b`), bootcmd start (`stage2c`), and per-step `hakios load`
+  markers now write to pmsg.
+
+With both fixes (v4 `boot_b`, SHA-256 `d5851769…`), the trail reaches `stage2b` — `board_late_init` completes —
+but `stage2c` never appears: **bootcmd never starts**, and no `hakios load` breadcrumb is ever written. The hang
+is between `board_late_init` returning and autoboot, in the U-Boot built from the `hakios-uefi` tree
+(`bootdelay=0`, no USB/PCI/NET/MMC in the defconfig). The Dec 8–10 proven binary (built in the `android-tools`
+U-Boot tree, same `2026.07-dirty` version string) does not have this hang.
+
+Next experiment (built, host-verified, **not yet flashed** — awaiting the owner's go-ahead): `boot_b` carrying the
+proven Dec-8 U-Boot binary (`9c36b62a…`) with the v2 loader/payload (SHA-256 `b427116a…`). If that reaches
+`STOPPED AT CHECKPOINT 50`, the `hakios-uefi` build/config is at fault and future U-Boot builds should use the
+`android-tools` tree; if it also stops at the strip, the difference is on the image/env side.
+
+Phone state after these tests: Android on slot `a` (recovered each time with `fastboot --set-active=a`); slot B
+holds v4 `boot_b` + v2 `init_boot_b`. `lk`, `preloader` and `vbmeta` were never written.

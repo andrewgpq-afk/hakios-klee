@@ -5,7 +5,7 @@ The stock bootloader on the POCO X8 Pro has no `fastboot boot` (proven 2026-12-1
 so the RAM-boot image cannot be used: the port boots from slot B instead.
 
   boot.img       Android boot image v4
-                 kernel  = gzip(u-boot.bin) [+ u-boot.dtb]
+                 kernel  = LZ4-legacy(u-boot.bin)   (or gzip + DTB with --kernel-format gzip)
                  ramdisk = HKUB(loader.efi, payload.gz)
   init_boot.img  Android boot image v4
                  kernel  = none
@@ -15,6 +15,10 @@ The same HKUB is in both ramdisks on purpose: MediaTek LK decides which initrd i
 passes in /chosen (it concatenates vendor_boot and init_boot), and U-Boot's
 `hakios load` scans all of them for the first valid HKUB. Putting it in both
 removes that guess.
+
+The boot kernel is LZ4-legacy compressed, the format LK itself decompresses for
+Android's boot_a and the shape this phone is proven to chain-boot (2026-12-08/10
+prior workspace); gzip works too but is kept only as an option.
 
 The payload is gzipped because the XNUP kernel bundle is larger than the 8 MiB
 init_boot/boot partitions; U-Boot's take_payload_gz() expands it into
@@ -55,21 +59,44 @@ PAYLOAD_MAGIC = b"XNUP"
 
 
 def hkub(entries):
-    """HKUB v1: 16-byte header + 32 bytes per entry, entries 4 KiB aligned, CRC-32 each."""
+    """HKUB v1: 16-byte header + 32 bytes per entry, entries packed after the
+    header (16-byte aligned), CRC-32 each — the layout U-Boot's hakios cmd
+    reads and the proven slot-B chain used."""
     header_size = 16 + 32 * len(entries)
-    first = (header_size + 0xFFF) & ~0xFFF
     table = bytearray()
     body = bytearray()
     for name, data in entries:
         encoded = name.encode("ascii")
         if len(encoded) >= 16:
             raise ValueError(f"HKUB entry name too long: {name}")
-        table += struct.pack("<16sIIII", encoded, first + len(body), len(data),
+        table += struct.pack("<16sIIII", encoded, header_size + len(body), len(data),
                              zlib.crc32(data), 0)
         body += data
-        body += b"\0" * (-len(body) % 0x1000)
+        body += b"\0" * (-len(body) % 16)
     head = struct.pack("<4sIII", HKUB_MAGIC, HKUB_VERSION, len(entries), header_size) + table
-    return head + b"\0" * (first - len(head)) + body
+    return head + body
+
+
+def lz4_legacy(data):
+    """LZ4 legacy frame (magic 0x184C2102) holding one compressed block — the
+    format MediaTek LK decompresses a boot kernel from."""
+    import ctypes
+    import ctypes.util
+    libname = ctypes.util.find_library("lz4")
+    if not libname:
+        raise SystemExit("liblz4 not found: install lz4 (e.g. apt install liblz4-1)")
+    lib = ctypes.CDLL(libname)
+    lib.LZ4_compressBound.argtypes = [ctypes.c_int]
+    lib.LZ4_compressBound.restype = ctypes.c_int
+    lib.LZ4_compress_default.argtypes = [ctypes.c_char_p, ctypes.c_char_p,
+                                         ctypes.c_int, ctypes.c_int]
+    lib.LZ4_compress_default.restype = ctypes.c_int
+    bound = lib.LZ4_compressBound(len(data))
+    dst = ctypes.create_string_buffer(bound)
+    csize = lib.LZ4_compress_default(data, dst, len(data), bound)
+    if csize <= 0:
+        raise SystemExit("LZ4 compression failed")
+    return b"\x02\x21\x4c\x18" + struct.pack("<I", csize) + dst.raw[:csize]
 
 
 def boot_image(kernel, ramdisk):
@@ -111,7 +138,9 @@ def add_avb_footer(avbtool, key, image, partition, partition_size):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--u-boot", type=Path, required=True, help="u-boot.bin (AArch64 ARMd image)")
-    p.add_argument("--dtb", type=Path, help="u-boot.dtb, appended after the gzipped U-Boot")
+    p.add_argument("--dtb", type=Path, help="u-boot.dtb, appended after the gzipped U-Boot (gzip format only)")
+    p.add_argument("--kernel-format", choices=("lz4", "gzip"), default="lz4",
+                   help="boot kernel compression (default lz4: LZ4 legacy, the proven shape)")
     p.add_argument("--loader", type=Path, required=True, help="loader.efi from the kernel build")
     p.add_argument("--payload", type=Path, required=True, help="klee.payload (XNUP)")
     p.add_argument("--out-dir", type=Path, default=Path("build/images"))
@@ -140,11 +169,14 @@ def main():
         p.error(f"{a.payload}: not an XNUP payload")
 
     payload_gz = gzip.compress(payload, compresslevel=9, mtime=0)
-    disk = hkub([("payload.gz", payload_gz), ("loader", loader)])
+    disk = hkub([("loader", loader), ("payload.gz", payload_gz)])
 
-    kernel = gzip.compress(ub, compresslevel=6, mtime=0)
-    if a.dtb:
-        kernel += a.dtb.read_bytes()
+    if a.kernel_format == "lz4":
+        kernel = lz4_legacy(ub)
+    else:
+        kernel = gzip.compress(ub, compresslevel=6, mtime=0)
+        if a.dtb:
+            kernel += a.dtb.read_bytes()
 
     init_boot = boot_image(b"", disk)
     boot = boot_image(kernel, disk)

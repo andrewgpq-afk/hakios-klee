@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * POCO X7 Pro (KLEE / MT6899) U-Boot board bring-up hook:
+ * POCO X8 Pro (klee / MT6899) U-Boot board bring-up hook:
  * 1. Disables MediaTek TOPRGU hardware watchdog (0x1c00b000) in dram_init(),
  *    board_early_init_r(), and board_late_init() to prevent the ~20s reset.
  * 2. Clamps board_get_usable_ram_top() to 0xb7000000 (clean mid-DRAM with
  *    a 16 MiB guard below mblock-31-SCP-reserved@b8000000).
- * 3. Paints a compact visual header strip at y=0..47 on Buffer 0 (0xfcc20000):
+ * 3. Paints a compact visual header strip at y=0..47 on Buffer 0 (0xfc990000):
  *      M1 (y=0..19):          Green  = dram_init()
  *      S1..S6 (y=22..31):     White / Magenta / Cyan / Orange / Lime / Pink
  *      M2 (x=0..609,y=34..47):   Blue   = board_late_init() + simplefb ready
@@ -53,11 +53,12 @@ DECLARE_GLOBAL_DATA_PTR;
 #define KLEE_HKUB_STAGE_ADDR	0x60000000UL
 #define KLEE_HKUB_STAGE_MAX	(16UL << 20)
 
-/* Preloader/LK framebuffer (mblock-17-framebuffer, Buffer 0 verified on hardware) */
-#define KLEE_FB_BASE		0xfcc20000UL
-#define KLEE_FB_W		1220U
-#define KLEE_FB_H		2712U
-#define KLEE_FB_PITCH		(1248U * 4U)
+/* Preloader/LK framebuffer, read from this phone on 2026-12-11: 0xfc990000, vram 0x03660000.
+ * 1268x2756 visible, OVL width aligned to 32 px -> 1280 (5120 bytes/line). */
+#define KLEE_FB_BASE		0xfc990000UL
+#define KLEE_FB_W		1268U
+#define KLEE_FB_H		2756U
+#define KLEE_FB_PITCH		(1280U * 4U)
 
 /* Android pmsg-ramoops-0 zone (0x6ec00000 + 0x10000 dump + 0x200000 console) */
 #define KLEE_PMSG_BASE		0x6ee10000UL

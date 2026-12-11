@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * Custom ARMv8 memory map for POCO X7 Pro (KLEE / MT6899) EL1 chainboot:
+ * Custom ARMv8 memory map for POCO X8 Pro (klee / MT6899) EL1 chainboot:
  * - Strictly 2 MiB-aligned with ZERO overlap onto EMI-MPU / TZ / SSPM / SCP /
- *   ADSP / modem / GPU / GenieZone no-map carve-outs from KLEE-fdt.dts.
- * - Keeps Android ramoops/pstore (0x6ec00000) and LK framebuffer (0xfcc20000)
+ *   ADSP / modem / GPU / GenieZone no-map carve-outs from this phone's /proc/iomem.
+ * - Keeps Android ramoops/pstore (0x6ec00000) and LK framebuffer (0xfc990000)
  *   as MT_NORMAL_NC so pixels and breadcrumbs are DMA/scanout coherent.
  * - Uses PTE_BLOCK_INNER_SHARE for normal/NC RAM to match TCR_SHARED_INNER.
  */
@@ -44,16 +44,17 @@ static struct mm_region mediatek_mem_map[] = {
 		.size = 0x18000000UL,
 		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) | PTE_BLOCK_INNER_SHARE,
 	}, {
-		/* LK framebuffer (mblock-17-framebuffer 0xfcc20000..0xffff0000, 2 MiB aligned) */
-		.virt = 0xfcc00000UL,
-		.phys = 0xfcc00000UL,
-		.size = 0x03400000UL,
+		/* LK framebuffer (mblock-17-framebuffer 0xfc990000..0xffff0000, 2 MiB aligned) */
+		.virt = 0xfc800000UL,
+		.phys = 0xfc800000UL,
+		.size = 0x03800000UL,
 		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL_NC) | PTE_BLOCK_INNER_SHARE,
 	}, {
-		/* Clean 5 GiB Rank-1 high DRAM 0x1c0000000..0x300000000 (above dramc-rk0@1bfff0000, 984 MiB below mkp/gz@33d800000) */
-		.virt = 0x1c0000000UL,
-		.phys = 0x1c0000000UL,
-		.size = 0x140000000UL,
+		/* Clean 4.79 GiB high DRAM 0x101000000..0x233d80000 (above the 0x100000000 reserved block,
+		 * below the 0x233d80000 reserved block; see /proc/iomem on this phone) */
+		.virt = 0x101000000UL,
+		.phys = 0x101000000UL,
+		.size = 0x132d80000UL,
 		.attrs = PTE_BLOCK_MEMTYPE(MT_NORMAL) | PTE_BLOCK_INNER_SHARE,
 	}, {
 		/* List terminator */

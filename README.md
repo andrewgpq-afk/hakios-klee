@@ -13,9 +13,9 @@ which boots XNU `12377.121.6` bare-metal to `/sbin/launchd` on that phone.
 
 | Area | State | Note |
 |---|---|---|
-| Boot chain | not started | blocked on bootloader unlock |
-| Memory map | in progress | `/proc/iomem` transcribed; 8 GiB, `0x40000000`–`0x23FFFFFFF` |
-| Display | not started | `panel-p10-36-02-0a-dsc-vdo`, 1268×2756 |
+| Boot chain | **images built, not flashed** | U-Boot v2026.07 + `boot.img`/`init_boot.img` (v4) built for klee; slot B untouched so far |
+| Memory map | **verified** | `/proc/iomem` + `/chosen`: 8 GiB, 5.87 GiB exposed in 3 clean banks |
+| Display | **U-Boot console prepared** | framebuffer `0xfc990000`, 1268×2756, stride 1280×4 (unconfirmed) |
 | Storage | not started | UFS `0x112b0000` (same controller as rodin) |
 | Touch | not started | **Novatek** `NVT-ts-spi` on spi1 — differs from rodin's Goodix |
 | Buttons | not started | MT6363 PMIC keys |
@@ -32,10 +32,22 @@ make phone FROM=https://github.com/OWNER/hakios-klee DEVICE=klee
 make image DEVICE=klee DEFCONFIG=phone_look
 ```
 
-The image lands in `build/images/klee/` of the kernel checkout. Boot it **from RAM** — nothing written to storage:
+The image lands in `build/images/klee/` of the kernel checkout. On klee `fastboot boot` **does not exist**, so the
+port boots from slot B:
 
 ```sh
-fastboot boot build/images/klee/boot.img
+# U-Boot (hakios-uefi checkout, profile from this repo)
+HAKIOS_PROFILE_ROOT=/path/to/hakios-klee/uefi-profiles u-boot/build.sh poco/klee
+
+# the two slot-B images (this repo's tool)
+python3 tools/mkimages.py \
+  --u-boot build/u-boot-klee/u-boot.bin --dtb build/u-boot-klee/u-boot.dtb \
+  --loader arch/arm64/boot/loader.efi --payload build/images/klee/klee.payload \
+  --out-dir images/slot-b
+
+fastboot flash boot_b images/slot-b/boot.img
+fastboot flash init_boot_b images/slot-b/init_boot.img
+fastboot set_active b && fastboot reboot     # recover: fastboot set_active a
 ```
 
 `FROM=` also accepts the directory of this checkout, for work that is not pushed yet.

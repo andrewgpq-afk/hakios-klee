@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * Minimal open-source U-Boot device tree for POCO X7 Pro (KLEE / MT6899).
+ * Minimal open-source U-Boot device tree for POCO X8 Pro (klee / MT6899).
  * RAM-only bring-up: core CPU/GICv3/timer/PSCI, LK framebuffer, and clean DRAM banks.
  * Non-essential phone peripherals (touch, UFS, clocks, regulators, GPU) are omitted.
  * Note: MediaTek TOPRGU watchdog@1c00b000 is disabled early in dram_init().
@@ -9,8 +9,8 @@
 /dts-v1/;
 
 / {
-	model = "POCO X7 Pro (KLEE)";
-	compatible = "poco,KLEE", "mediatek,mt6899";
+	model = "POCO X8 Pro (klee)";
+	compatible = "poco,klee", "mediatek,mt6899";
 	interrupt-parent = <&gic>;
 	#address-cells = <2>;
 	#size-cells = <2>;
@@ -21,30 +21,39 @@
 		ranges;
 
 		/*
-		 * Preloader/LK framebuffer (atag,videolfb-fb_base_l = 0xfcc20000, size = 0x33d0000, 60 Hz).
-		 * MediaTek OVL aligns 1220 px width up to 32 px boundary -> 1248 px (4992 bytes/line).
+		 * Preloader/LK framebuffer, read from this phone on 2026-12-11:
+		 *   /chosen/atag,videolfb-fb_base_l = 0xfc990000
+		 *   /chosen/atag,videolfb-vramSize  = 0x03660000
+		 *   panel-p10-36-02-0a-dsc-vdo, 1268x2756 (wm size), 120 Hz, DSC VDO
+		 * MediaTek OVL aligns the width up to a 32 px boundary: 1268 -> 1280 (5120 bytes/line).
 		 */
-		framebuffer0: framebuffer@fcc20000 {
+		framebuffer0: framebuffer@fc990000 {
 			compatible = "simple-framebuffer";
-			reg = <0x0 0xfcc20000 0x0 0x033d0000>;
-			width = <1220>;
-			height = <2712>;
-			stride = <(1248 * 4)>;
+			reg = <0x0 0xfc990000 0x0 0x03660000>;
+			width = <1268>;
+			height = <2756>;
+			stride = <(1280 * 4)>;
 			format = "a8r8g8b8";
 		};
 	};
 
 	/*
-	 * Expose ONLY verified clean unreserved DRAM banks inside armv8-mem-map.c:
-	 * - Bank 0: 0xa0000000..0xb7000000 (368 MiB clean mid-DRAM; U-Boot ram_top/reloc/payload stay <= 0xb7000000)
-	 * - Bank 1: 0x48a00000..0x66f00000 (485 MiB clean low-DRAM; HKUB staging & loader low_dma < 4 GiB)
-	 * - Bank 2: 0x1c0000000..0x300000000 (5120 MiB clean Rank-1 high-DRAM for XNU physBase..memSize; zero no-map overlap)
+	 * klee has one 8 GiB memory node at 0x40000000 (8 GiB), but /proc/iomem on
+	 * 2026-12-11 shows large reserved holes. Expose only verified clean ranges
+	 * inside armv8-mem-map.c:
+	 * - Bank 0: 0x48a00000..0x6cc00000 (578 MiB clean low-DRAM; HKUB staging & loader low_dma < 4 GiB)
+	 * - Bank 1: 0xa0000000..0xb8000000 (384 MiB clean mid-DRAM; U-Boot ram_top/reloc/payload stay <= 0xb7000000)
+	 * - Bank 2: 0x101000000..0x233d80000 (4.79 GiB high-DRAM for XNU physBase..memSize; avoids the
+	 *   reserved block fc990000..ffffffff, 100000000..100ffffff and 233d80000..23dffffff)
+	 *
+	 * MemTotal on the phone is 7,460,520 kB; these banks total 5.87 GiB, the rest
+	 * is modem/ADSP/SCP/GPU/TEE/ramoops carve-out that must not be touched.
 	 */
 	memory@a0000000 {
 		device_type = "memory";
-		reg = <0x0 0xa0000000 0x0 0x17000000>,
-		      <0x0 0x48a00000 0x0 0x1e500000>,
-		      <0x1 0xc0000000 0x1 0x40000000>;
+		reg = <0x0 0x48a00000 0x0 0x24200000>,
+		      <0x0 0xa0000000 0x0 0x18000000>,
+		      <0x1 0x01000000 0x1 0x32d80000>;
 	};
 
 	reserved-memory {
@@ -64,15 +73,9 @@
 			no-map;
 		};
 
-		/* MediaTek TEE reserved region (mblock-28-tee-reserved; overlaps upstream default 0xf0000000) */
-		tee_reserved: tee-reserved@ee200000 {
-			reg = <0x0 0xee200000 0x0 0x0e300000>;
-			no-map;
-		};
-
-		/* LK framebuffer reservation (mblock-17-framebuffer) */
-		framebuffer_reserved: framebuffer@fcc20000 {
-			reg = <0x0 0xfcc20000 0x0 0x033d0000>;
+		/* LK framebuffer reservation, from this phone's /chosen (mblock-17-framebuffer) */
+		framebuffer_reserved: framebuffer@fc990000 {
+			reg = <0x0 0xfc990000 0x0 0x03660000>;
 			no-map;
 		};
 	};

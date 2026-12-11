@@ -1,20 +1,62 @@
-# POCO X7 Pro (`poco/KLEE`) U-Boot Profile
+# POCO X8 Pro (`poco/klee`) U-Boot profile
 
-Minimal, RAM-only U-Boot profile (`v2026.07`) for the POCO X7 Pro (`KLEE` / MediaTek Dimensity 8400-Ultra `MT6899`).
+RAM-only U-Boot profile (`v2026.07`, pinned at `ece349ade2973e220f524ce59e59711cc919263f`) for the
+**POCO X8 Pro (`klee`, MediaTek MT6899)**. Derived from
+[`YuriRinkashime/hakios-rodin`](https://github.com/YuriRinkashime/hakios-rodin) `432c86d`, whose board bring-up runs
+XNU on the same SoC.
 
-## Boot, Watchdog & Memory-Map Fixes (Tests #2–#4)
+Everything below was read from **this phone** on 2026-12-11 (root + `/proc/device-tree` + `/proc/iomem`), not copied
+from rodin.
 
-- **Relocation Collision & EMI-MPU Guard (`board_get_usable_ram_top` + `armv8-mem-map.c`):** Upstream `mt8195/init.c` clamped `ram_top` to `SZ_4G` (`0x100000000`), colliding with `mblock-17-framebuffer` (`0xfcc20000..0xffff0000`). `mt8195/init.c` now clamps `ram_top` to **`0xb7000000`** (16 MiB guard below `mblock-31-SCP-reserved@b8000000`), and `armv8-mem-map.c` maps **only** EMI-MPU-clean, 2 MiB-aligned windows with `PTE_BLOCK_INNER_SHARE` (`MT_NORMAL` on `0x40000000..0x48000000`, `0x48a00000..0x6cc00000`, `0xa0000000..0xb8000000`; `MT_NORMAL_NC` on `0x6ec00000..0x6f200000` `ramoops` and `0xfcc00000..0x100000000` framebuffer).
-- **VA-Only Cache Maintenance for GenieZone EL2 (`CONFIG_CMO_BY_VA_ONLY=y`):** MediaTek GenieZone owns EL2 (`ro.boot.hypervisor.version=GenieZone`) and boots U-Boot at EL1. Enabling `CONFIG_CMO_BY_VA_ONLY=y` eliminates all ARMv8 set/way `DC ISW` / `DC CISW` cache instructions from `dcache_enable()` / `dcache_disable()` and restricts `apply_cmo_to_mappings()` to clean mapped DRAM banks.
-- **Minimal Clean Memory Node & EFI Block Dependency (`mt6899-poco-KLEE.dts`, `poco_KLEE_defconfig`):** Exposes three verified clean DRAM banks (`0xa0000000..0xb7000000`, `0x48a00000..0x66f00000`, and `0x1c0000000..0x300000000` = `5120 MiB` Rank-1 high DRAM) via `CONFIG_NR_DRAM_BANKS=3`, disables unused `MMC`/`DM_MMC`/`NET`/`DM_ETH`/`VIDEO_LOGO`, and enables `CONFIG_EFI_MEDIA=y` (to satisfy `select BLK`) + `CONFIG_EFI_LOADER=y` so `CMD_BOOTEFI`, `CMD_HAKIOS`, and UEFI GOP are built into `u-boot.bin`. Because `CONFIG_LMB_LIMIT_DMA_BELOW_RAM_TOP` is unset, `0x1c0000000..0x300000000` is exposed to `loader.efi` as `EfiConventionalMemory` (`5119 MB` usable in XNU after `PANIC_LOG_RESERVE`) while U-Boot remains clamped below `0xb7000000`.
-- **MT6899 OVL Opaque Alpha & White-on-Black Console (`drivers/video/video-uclass.c`, `poco_KLEE_defconfig`):** `video_index_to_colour()` emitted `0x00rrggbb` (transparent alpha) for `a8r8g8b8`, making `video_clear()` and `vidconsole` invisible black on MT6899 OVL. Setting `0xff000000U | ...`, `CONFIG_SYS_WHITE_ON_BLACK=y`, and `CONFIG_CONSOLE_FLUSH_ON_NEWLINE=y` renders crisp opaque text.
-- **UEFI GOP Stride & Safe `PAYLOAD_BASE` (`lib/efi_loader/efi_gop.c`, `cmd/hakios.c`):** `efi_gop_register()` uses `priv->line_length / 4` (`1248` pixels/scanline = `4992` bytes/line) instead of `col` (`1220`), and `cmd/hakios.c` + `loader.efi` use `PAYLOAD_BASE = 0xAC000000` (inside mapped `hakios-payload@ac000000`) instead of `0xF0000000` (`tee-reserved`).
-- **TOPRGU Hardware Watchdog Disabled (`0x1c00b000`):** `dram_init()` kicks `WDT_RESTART` (`0x1971`) and clears `WDT_MODE.EN` (`0x22000000` key); `board_early_init_r()` and `board_late_init()` re-verify it is disabled.
-- **Compact Visual Header (`y = 0..47`) + Direct-FB `16x32` Fallback (`mt8195/init.c`):**
-  - `M1` (`y = 0..19`): Green = `dram_init()`
-  - `S1..S6` (`y = 22..31`): White (`board_get_usable_ram_top`), Magenta (`dram_init_banksize`), Cyan (`enable_caches` enter), Orange (`enable_caches` exit), Lime (`board_early_init_r`), Pink (`board_late_init`)
-  - `M2` (`x = 0..609, y = 34..47`): Blue = `board_late_init()` + `simplefb` ready
-  - `M3` (`x = 610..1219, y = 34..47`): Yellow = `hakios load` OK -> `hakios boot` | Red = `hakios load` / `boot` failed or returned
-  - Direct-FB opaque `16x32` diagnostic lines print at `y = 64..191`, followed by `vidconsole` output at `y >= 224`.
-- **Unaligned GKI v4 `init_boot_b` Scan & Staging (`board_late_init`):** Because MediaTek LK concatenates `init_boot_b` immediately after `vendor_boot` ramdisk (whose size `0x0358efc1` is not 4-byte aligned), `KLEE_find_hkub()` scans byte-by-byte across `/chosen/linux,initrd-*` and copies valid `"HKUB"` containers to 4 KiB-aligned `0x60000000` (`KLEE_HKUB_STAGE_ADDR`) for `hakios load`.
-- **Gzipped `payload.gz` Decompression (`cmd/hakios.c`):** To fit the `~16.95 MiB` `XNUP` kernel bundle inside `KLEE`'s `8 MiB` `init_boot_b` partition, `take_container()` accepts `"payload.gz"` (`take_payload_gz()`) and `gunzip()`s it directly into `PAYLOAD_BASE` (`0xAC000000`, `63 MiB` limit), validates the `XNUP` header, and flushes D-cache before `hakios boot`.
+## Board values
+
+| | klee (this phone) | rodin (template) |
+|---|---|---|
+| Framebuffer base | **`0xfc990000`** (`atag,videolfb-fb_base_l`) | `0xfcc20000` |
+| Framebuffer size | **`0x03660000`** (`atag,videolfb-vramSize`) | `0x033d0000` |
+| Panel | **1268 × 2756**, `panel-p10-36-02-0a-dsc-vdo`, 120 Hz | 1220 × 2712 |
+| Stride | **1280 × 4 = 5120** (width aligned to 32 px; TODO: confirm on first boot) | 1248 × 4 |
+| DRAM | **8 GiB at `0x40000000`**, one DT memory node | 12 GiB |
+| `CONFIG_MTK_MEM_MAP_DDR_SIZE` | **`0x200000000`** | `0x300000000` |
+| MemTotal (Android) | **7,460,520 kB** | — |
+
+Clean DRAM banks exposed to U-Boot/Darwin, from `/proc/iomem`:
+
+```
+0x48a00000..0x6cc00000   578 MiB   low DRAM (HKUB staging 0x60000000, SYS_LOAD_ADDR)
+0xa0000000..0xb8000000   384 MiB   mid DRAM (ram_top 0xb7000000, payload 0xac000000)
+0x101000000..0x233d80000 4.79 GiB  high DRAM
+```
+
+Reserved and *not* exposed: `0xfc990000..0xffffffff` (framebuffer + LK), `0x100000000..0x100ffffff`,
+`0x233d80000..0x23dffffff`, plus the modem/ADSP/SCP/GPU/TEE holes visible in `docs/device-proc-iomem-full.txt`.
+
+## What is not verified
+
+- The **stride** (`1280*4`) assumes the same 32-pixel OVL alignment rodin needed; if the console is skewed on the
+  first boot, try `1268*4`.
+- **No serial console**: `CONFIG_REQUIRE_SERIAL_CONSOLE` is off and the board has no UART exposed. Debug output is the
+  framebuffer header strip plus ASCII breadcrumbs in `pmsg-ramoops-0` (`0x6ee10000`).
+- **USB gadget is off** (`CONFIG_EFI_HAKIOS_USB_DEVICE` not set). The USB transport has not been brought up on klee.
+- **`fastboot boot` does not exist on this LK** (`Booting FAILED (remote: 'unknown command')`, 2026-12-11), so this
+  image cannot be RAM-booted the way rodin's is. It has to go to **slot B** (`fastboot flash boot_b`), which is
+  unproven on klee.
+- **Touch** is Novatek `NVT-ts-spi` on `spi1@11011800` (IRQ EINT pin 9), not rodin's Goodix GT9916K. No driver yet.
+
+## Upstream fixes needed on Linux
+
+The rodin profile referred to its files with uppercase `KLEE` while the files are lowercase. That works on macOS's
+case-insensitive filesystem but not on Linux, so `profile.env`, the defconfig's `CONFIG_DEFAULT_DEVICE_TREE` /
+`CONFIG_ENV_DEFAULT_ENV_TEXT_FILE`, and the DTS were normalised to `klee`.
+
+## Build
+
+```sh
+cd hakios-uefi
+source ./env.sh
+export KERNEL_ROOT=~/hakios-kernel
+export HAKIOS_PROFILE_ROOT=/path/to/hakios-klee/uefi-profiles
+u-boot/build.sh poco/klee
+```
+
+Produces `build/u-boot-klee/u-boot.bin` (AArch64 `ARMd` image) and `u-boot.dtb`.

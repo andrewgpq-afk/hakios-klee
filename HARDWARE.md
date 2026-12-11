@@ -16,7 +16,7 @@ All values below were read from the device over adb on 2026-12-11, unless marked
 | Storage | **UFS**, 256 GB, host `112b0000.ufshci` (same controller as rodin) | `ro.boot.boot_devices`, `/sys/devices/platform/soc/112b0000.ufshci`, `df` |
 | Display | 1268×2756 AMOLED, 120 Hz (60/90/120 modes), DSC+VDO, HDR10, 490 dpi, rounded corners 190 px, punch-hole 78×102 | `dumpsys display` |
 | Panel driver | `panel-p10-36-02-0a-dsc-vdo` (LCM id `p10_36_02_0a`) | `/proc/cmdline` |
-| Framebuffer (LK) | *(to collect)* rodin uses `0xfcc20000`; klee's reserved carve must be read from LK/`/proc/iomem` | — |
+| Framebuffer (LK) | **`0xfc990000`**, `vramSize 0x03660000`, 1268×2756 | `/proc/device-tree/chosen/atag,videolfb-fb_base_l` |
 | Touch | **Novatek** `novatek,NVT-ts-spi` on `spi1` (0x11011800), MT6368 `vtp` 1.8 V rail | `/sys/bus/spi/devices/spi1.0/of_node/compatible` |
 | Touch IC + fw | *(to collect from vendor DT / dmesg `nvt`)* | — |
 | Buttons | MT6363 PMIC keys (power/vol-up/vol-down) — same PMIC family as rodin | input device `mtk-pmic-keys` |
@@ -47,17 +47,16 @@ All values below were read from the device over adb on 2026-12-11, unless marked
 
 ## Memory (from `/proc/iomem`, 2026-12-11)
 
-DRAM window `0x40000000`–`0x23FFFFFFF` (8 GiB). Large `System RAM` extents:
+DRAM window `0x40000000`–`0x23FFFFFFF` (8 GiB, one DT memory node). `MemTotal` 7,460,520 kB.
+Clean banks used by the port:
 
 ```
-40000000-4274ffff  System RAM     (kernel / LK load area)
-48a00000-6cbfffff  System RAM
-90000000-9fc5ffff  System RAM
-9fff0000-b7ffffff  System RAM
-d7480000-e8ffffff  System RAM
-fc990000-23dffffff System RAM    (the big high window)
-23fe00000-23ff5ffff
-23ff70000-23ffeffff
+48a00000-6cbfffff   578 MiB   (HKUB staging 0x60000000, SYS_LOAD_ADDR)
+a0000000-b7ffffff   384 MiB   (U-Boot ram_top 0xb7000000, payload 0xac000000)
+101000000-233d7ffff 4.79 GiB  (high DRAM for XNU)
 ```
 
-Full transcription (with every reserved carve) is plan step 1, written to `docs/device-proc-iomem.txt` in the port repo.
+Everything else is reserved: framebuffer `fc990000-ffffffff`, `100000000-100ffffff`,
+`233d80000-23dffffff`, and the modem/ADSP/SCP/GPU/TEE holes.
+
+Full capture (every reserved carve): `docs/device-proc-iomem-full.txt` in the port repo.

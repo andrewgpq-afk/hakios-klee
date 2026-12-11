@@ -16,11 +16,10 @@
 		type = "soft";
 	};
 
-	// Preloader/LK framebuffer, from /chosen atag,videolfb-fb_base_l and the reserved-memory
-	// carve in /proc/iomem.
-	// TODO(klee): confirm the base. rodin uses 0xfcc20000; klee's LK must be read, not assumed.
+	// Preloader/LK framebuffer, read from this phone's /chosen on 2026-12-11:
+	//   atag,videolfb-fb_base_l = 0xfc990000, atag,videolfb-vramSize = 0x03660000.
 	loader {
-		fb-base = <0xfcc20000>;
+		fb-base = <0xfc990000>;
 	};
 
 	// RAM-only initial boot arguments (ufs write off, software rendering).
@@ -33,11 +32,14 @@
 
 	// Hardware as read from Android on 2026-12-11 (see docs/hardware-inventory.md):
 	//
-	// Touch: Novatek, compatible = "novatek,NVT-ts-spi", on spi1 (0x11011800),
-	//   SPDX/AVDD from MT6368 vtp 1.8 V. DT props present on the device:
-	//     novatek,irq-gpio, novatek,lcd_id-gpio1, novatek,lcd_id-gpio2,
-	//     pinctrl-names = "default", "sleep"  (TODO: read the GPIO numbers)
-	//   Panel is 1268x2756; the IC reports its own coordinate range and is scaled to it.
+	// Touch: Novatek, compatible = "novatek,NVT-ts-spi", on spi1@11011800.
+	//   Interrupt is EINT pin 9 on &pinctrl (interrupts = <9 0x2008>);
+	//   novatek,irq-gpio = <&pinctrl 9 0x2008>;
+	//   novatek,lcd_id-gpio1 = <&pinctrl 127 0>, novatek,lcd_id-gpio2 = <&pinctrl 128 0>;
+	//   pinctrl-0 = <&mi_ts_spi_active &ts_int_active>,
+	//   pinctrl-1 = <&mi_ts_spi_suspend &ts_int_suspend>.
+	//   Note: there is also a disabled/inactive goodix@0 node on spi2@11012800 in the DT.
+	//   No Novatek driver exists in HakiOS yet, so bootargs keep touchscreen=0.
 	//
 	// Physical keys (mt6363keys, compatible = "mediatek,mt6363-keys" on PMIC MT6363):
 	//   power      = keycode 0x74 (116, KEY_POWER, wakeup-source)

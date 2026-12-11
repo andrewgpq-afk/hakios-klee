@@ -458,6 +458,16 @@ ring `start` instead of `start+size`, clobbering the log head). Fixed the append
 trimmed the script to end at `fork` + `echo scripted-end`: full sequence completes on panel
 (`scripted-end`, `interactive shell follows`, prompt). `threads`/`bench` retest is queued separately.
 
+**v36–v39 (2026-12-11 night→late): threads hang; SMP hangs on SMC, refused on HVC.**
+`threads 2` (isolated, v36) hangs silently after `threads-start` on 1 CPU (no panic; log tail ends there).
+`cpus=8` via SMC (v37) and `cpus=2` via SMC (v38) both freeze right after `cpu 0 registered` — the
+kernel's PSCI `CPU_ON` SMC never returns under GenieZone (the loader's own SMC `AFFINITY_INFO` calls work).
+Forcing HVC in the kernel (v39, `cpus=2`): `CPU_ON` returns -1 immediately
+(`psci: cpu 1 (MPIDR 0x100) was not started: the firmware answers 4294967295`), boot continues on the boot
+core, full scripted sequence passes, `hw.ncpu` still reports 2 from the DT. So secondaries can only be
+started by whoever GenieZone allows — next test is `bootcpu=7` (loader's own `run_on_other_cpu` CPU_ON
+path, which the proven chain never exercised either since it always booted core 0).
+
 **v36/v37 (2026-12-11 night): threads hang on 1 CPU; multi-core hangs at secondary bring-up.**
 v36 (`threads 2` isolated): freezes at `threads-start` — no panic, no output; the thread create/join
 path never completes with `cpus=1`. v37 (`cpus=8`, same builds): boot stops right after

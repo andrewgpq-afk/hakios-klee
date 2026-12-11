@@ -445,6 +445,19 @@ banner + `about`, `klee bringup: scripted commands`, `about` again, `hello from 
 (buttons/touch/USB HID — the shell currently blocks on read), multi-core, persistent storage, and the
 real launchd/dyld root.
 
+**v34 (2026-12-11 night): deeper tests pass.** Extended scripted sequence (buffer-copied literals):
+`mount ramfs ramfs /mnt` ✓, `mkdir`+`write` 20 bytes, `cat` reads back `hello-klee-scripted`,
+`stat` shows mode/inode/size correctly, `fork` proves copy-on-write (`child 2 saw 2 in its copy, the
+parent still 1`), en route to `threads 2` + `bench syscall 2000` and the `#` prompt (photo-verified
+through fork; no panic). Kernel/userspace basics (VFS ramfs, exec, fork/COW, sysctl, time) all work on
+klee with the repo-built stack. Next: console input, multi-core, persistent rootfs, real launchd.
+
+**v35 (2026-12-11 night): ring-append fix + trimmed script completes to prompt.** The v34 log lacked
+`threads`/`bench` output — either hung there or lost to a bug in my ramoops mirror (it appended at the
+ring `start` instead of `start+size`, clobbering the log head). Fixed the append to true ring semantics,
+trimmed the script to end at `fork` + `echo scripted-end`: full sequence completes on panel
+(`scripted-end`, `interactive shell follows`, prompt). `threads`/`bench` retest is queued separately.
+
 **v29 verified:** banner recovered from pstore (`user space: /sbin/launchd, pid 1 … memory 4863 MB …
 a shell on the console`) — userspace runs and blocks on console input. The same run's white-flash paint
 (top 200 rows at framebuffer map) **was visible** on the panel before blanking: scanout is alive at

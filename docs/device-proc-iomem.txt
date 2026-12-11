@@ -1,0 +1,55 @@
+# Memory map of POCO X8 Pro (klee), from /proc/iomem on 2026-12-11
+
+DRAM window: 0x40000000 - 0x23FFFFFFF (8 GiB, `ro.boot.ddr_size` = 8589934592).
+Captured with `adb shell grep -E 'System RAM' /proc/iomem`. The full listing (every reserved carve) still has to be
+captured the same way `nvhv460-sketch/UniXNU-rodin` did for rodin (`docs/device-proc-iomem.txt`), and transcribed into
+the memory map before the first boot.
+
+## System RAM extents (partial capture)
+
+```
+40000000-4274ffff : System RAM     (LK / kernel load area)
+427a0000-4807ffff : System RAM
+480a0000-4840ffff : System RAM
+48420000-487fffff : System RAM
+48a00000-6cbfffff : System RAM
+6f010000-77ffffff : System RAM
+79930000-7adfffff : System RAM
+7e000000-7fd6ffff : System RAM
+80100000-87dfffff : System RAM
+89f20000-89ffffff : System RAM
+8c760000-8dffffff : System RAM
+8e140000-8ed5ffff : System RAM
+8f850000-8f8fffff : System RAM
+90000000-9fc5ffff : System RAM
+9fff0000-b7ffffff : System RAM
+b8a20000-bebfffff : System RAM
+bfd00000-bfdeffff : System RAM
+c0000000-cbffffff : System RAM
+ce770000-ceffffff : System RAM
+cf140000-cfffffff : System RAM
+d6e90000-d6efffff : System RAM
+d7480000-e8ffffff : System RAM
+ea000000-ebffffff : System RAM
+eccb0000-ecffffff : System RAM
+ed280000-ed7fffff : System RAM
+fc100000-fc1fffff : System RAM
+fc800000-fc94ffff : System RAM
+fc990000-23dffffff : System RAM   (the big high window)
+23fe00000-23ff5ffff : System RAM
+23ff70000-23ffeffff : System RAM
+```
+
+## Other facts from the same capture
+
+- `GICD 0c400000-0c43ffff`, `GICR 0c440000-0c63ffff` — same as rodin (`soc.dtsi` copies these).
+- `ufshci` at `112b0000` — same controller as rodin.
+- `ramoops.mem_address=0x6ec00000 size=0x410000` (from `/proc/cmdline`) — the pstore/console region the boot-log
+  patch can reuse.
+- LK framebuffer base: **not yet confirmed for klee** (rodin: `0xfcc20000`).
+
+## TODO
+
+- [ ] full `/proc/iomem` capture into `docs/device-proc-iomem.txt`
+- [ ] LK framebuffer base from LK log / `/chosen`
+- [ ] reserved-memory list from `vendor_boot` DTB

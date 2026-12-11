@@ -1,0 +1,49 @@
+/dts-v1/;
+
+// POCO X8 Pro (klee) — MediaTek Dimensity 8400-Ultra class (MT6899) / Mali-G720 MC8 (CSF).
+// RAM-only bring-up scaffold derived from hakios-rodin (same SoC). Every value marked TODO
+// must be read from this phone before the first boot; nothing here is verified on klee yet.
+/ {
+	name = "klee";                        // what the loader puts in /chosen/darwin-board
+	description = "POCO X8 Pro";
+	soc = "mt6899";
+
+	// No hardware feature driver is enabled until it is verified on this phone.
+	features = <>;
+
+	// Software dimming until MediaTek DSI / panel backlight control is ported.
+	backlight {
+		type = "soft";
+	};
+
+	// Preloader/LK framebuffer, from /chosen atag,videolfb-fb_base_l and the reserved-memory
+	// carve in /proc/iomem.
+	// TODO(klee): confirm the base. rodin uses 0xfcc20000; klee's LK must be read, not assumed.
+	loader {
+		fb-base = <0xfcc20000>;
+	};
+
+	// RAM-only initial boot arguments (ufs write off, software rendering).
+	boot {
+		fastboot-product = "klee";
+		cpus = <8>;
+		// touchscreen=0: klee uses a Novatek NVT-ts-spi controller, which has no driver yet.
+		bootargs = "-v", "gpu=0", "debug=0x144", "rd=md0", "small_cores_after=0", "ufs_ro_probe=0x112b0000", "buttons=1", "touchscreen=0";
+	};
+
+	// Hardware as read from Android on 2026-12-11 (see docs/hardware-inventory.md):
+	//
+	// Touch: Novatek, compatible = "novatek,NVT-ts-spi", on spi1 (0x11011800),
+	//   SPDX/AVDD from MT6368 vtp 1.8 V. DT props present on the device:
+	//     novatek,irq-gpio, novatek,lcd_id-gpio1, novatek,lcd_id-gpio2,
+	//     pinctrl-names = "default", "sleep"  (TODO: read the GPIO numbers)
+	//   Panel is 1268x2756; the IC reports its own coordinate range and is scaled to it.
+	//
+	// Physical keys (mt6363keys, compatible = "mediatek,mt6363-keys" on PMIC MT6363):
+	//   power      = keycode 0x74 (116, KEY_POWER, wakeup-source)
+	//   volume-dn  = keycode 0x72 (114, KEY_VOLUMEDOWN)
+	//   volume-up  = keycode 0x73 (115, KEY_VOLUMEUP, wakeup-source)
+	//
+	// Panel: panel-p10-36-02-0a-dsc-vdo (DSC + VDO), 1268x2756, 120 Hz, HDR10.
+	//   LCM driver + init sequence: klee-devs/device_xiaomi_klee-kernel (TODO: read it).
+};

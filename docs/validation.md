@@ -440,6 +440,16 @@ console init and dies later. v30 adds white bands at cp84 (rows 800–1000, afte
 (rows 1800–2000, before execve) to bracket the death point in one run (kernel `c33f76e1…`, images
 `boot 8e605363… / init 1fe7c546…`, flash pending).
 
+**v30/v31 (2026-12-11 night): display solved — it was the alpha byte.** v30 bands (cp84 + cp88) both
+visible simultaneously: scanout alive through drivers_init and execve prep. Reading the gc color path
+then pinpointed it: the depth-32 column of `vc_colors` has alpha `0x00` for every scheme, and the panel
+blends by alpha — console text was written fully transparent (invisible on black), while direct
+`0xFFFFFFFF` test paints (alpha `FF`) showed. Fix in `vc_update_color`: force `0xFF000000` when depth is
+32 (test paints removed; IO mapping kept from v25). **v31 full run: kernel boot log scrolls on the panel,
+banner prints (`Darwin Kernel Version 12377.121.6`, board klee (POCO X8 Pro), processors 1,
+memory 4863 MB, machine iPhone13,2), and the init shell sits at its `#` prompt** — photo-verified.
+Remaining: console input (no keyboard/touch/buttons driver yet) and real launchd userland.
+
 **v29 verified (2026-12-11 night): userspace runs.** Recovered pstore log contains the mirrored console
 text: `user space: /sbin/launchd, pid 1, a program of this repository`, `processors 1`,
 `memory     4863 MB`, `the kernel ran exec, devfs and the console for it: all is well.`,

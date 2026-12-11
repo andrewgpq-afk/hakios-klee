@@ -374,6 +374,15 @@ None of these has been flashed yet (phone offline). Flash order when it returns:
 boot-logo bar hunk, so the blank-after-handoff display behaviour is shared with the proven chain (scanout
 frontier), not a build regression.
 
+Display hypothesis (host-side, 2026-12-11 night): the kernel maps the framebuffer `VM_WIMG_WCOMB`
+(write-combining) for BCM2837 builds and the console path contains no cache flush at all, so console writes
+can sit in combining buffers the panel's DMA never reads — consistent with text being present in cache
+(Dec-10 FB-memory snapshot) while the panel stays black, and with the loader's own screen (flushed) working.
+Prepared v25 (all-repo builds, kernel framebuffer mapped `VM_WIMG_IO` instead — one-line flags change in
+`initialize_screen`, included in `0008-klee-crumbs.patch`, regenerated and verified to apply clean) to test
+whether kernel console text reaches the panel in a full run. Images: `boot.img` `9200d76d…`,
+`init_boot.img` `4f1d87da…`, both `avbtool`-verified. Flash pending phone return.
+
 ## 2026-12-11 (evening) — full run: silent after `execve`, pstore log ends at checkpoint 91
 
 Checkpoint-0 payload (proven kernel/loader, `loader_return_after=120`, `init_boot.img` SHA-256 `02606d8f…`):

@@ -383,6 +383,20 @@ Prepared v25 (all-repo builds, kernel framebuffer mapped `VM_WIMG_IO` instead �
 whether kernel console text reaches the panel in a full run. Images: `boot.img` `9200d76d…`,
 `init_boot.img` `4f1d87da…`, both `avbtool`-verified. Flash pending phone return.
 
+## 2026-12-11 (late evening) — U-Boot fix proven; all-repo cp91; display still blank on IO mapping
+
+- **v22** (our LF-env U-Boot + proven loader, cp50): loader screen `platform klee`, `STOPPED AT CHECKPOINT 50`
+  held. The CRLF hypothesis is proven — pmsg on the later v25 run shows `stage2c: bootcmd start` where every
+  previous our-U-Boot attempt showed nothing past `stage2b`.
+- **v23** (all-repo builds, cp91): `STOPPED AT CHECKPOINT 91`, identical 487-byte log,
+  `execve(/sbin/launchd) returned 0` — photo-verified. Every build gap is now closed.
+- **v25** (IO-mapped framebuffer, full run): text flashed (loader) then blank, same as WCOMB — cache
+  visibility is *not* the display issue. Scanout/backlight stops at handoff regardless of mapping (shared
+  with the proven chain). Also: this kernel build does not persist its log to the ramoops console (no
+  `_loader_pstore_write` integration), so after v25 no XNU log survived in pstore — porting that from the
+  proven `loader_return.c` is the next bounded item, since log persistence is the only reliable channel
+  past the black screen.
+
 ## 2026-12-11 (evening) — full run: silent after `execve`, pstore log ends at checkpoint 91
 
 Checkpoint-0 payload (proven kernel/loader, `loader_return_after=120`, `init_boot.img` SHA-256 `02606d8f…`):

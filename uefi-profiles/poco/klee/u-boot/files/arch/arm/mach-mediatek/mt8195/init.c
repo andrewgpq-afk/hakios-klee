@@ -140,6 +140,12 @@ static void KLEE_pmsg_puts(const char *s)
 	__asm__ volatile("dsb sy" : : : "memory");
 }
 
+/* non-static wrapper so cmd/hakios.c can leave the same breadcrumbs */
+void klee_pmsg_puts(const char *s)
+{
+	KLEE_pmsg_puts(s);
+}
+
 static void KLEE_fb_rect(u32 x0, u32 y0, u32 w, u32 h, u32 argb, bool ruler)
 {
 	u32 y, x;

@@ -45,6 +45,16 @@
 #define HKUB_MAGIC		0x42554B48		/* "HKUB" */
 #define HKUB_VERSION		1
 
+/* diagnostic breadcrumbs into the ramoops pmsg ring (survives to Android) */
+extern void klee_pmsg_puts(const char *s);
+static void hklog(const char *what, ulong a, ulong b)
+{
+	char buf[128];
+
+	snprintf(buf, sizeof(buf), "[hakios] %s a=0x%lx b=0x%lx\n", what, a, b);
+	klee_pmsg_puts(buf);
+}
+
 struct hkub_header {
 	u32 magic;
 	u32 version;
@@ -108,6 +118,7 @@ static int take_loader(const void *data, ulong size)
 		}
 	}
 	memcpy(map_sysmem(loader_addr, size), data, size);
+	hklog("loader memcpy done", (ulong)loader_addr, size);
 	loader_size = size;
 	env_set_hex("hakios_loader", loader_addr);
 	env_set_hex("hakios_loader_size", size);
@@ -155,10 +166,12 @@ static int take_payload_gz(const void *data, ulong size)
 	 * and flushes the D-cache for loader.efi + early MMU-off kernel startup.
 	 */
 	lmb_alloc_mem(LMB_MEM_ALLOC_ADDR, 0, &addr, SZ_64M, LMB_NONE);
+	hklog("gz: lmb alloc done", (ulong)addr, 0);
 	if (gunzip(dst, PAYLOAD_MAX, (unsigned char *)data, &out_len)) {
 		printf("[oosexgang] hakios: payload.gz gunzip failed\n");
 		return -EINVAL;
 	}
+	hklog("gz: gunzip done", out_len, 0);
 	head = dst;
 	if (out_len < 8 || head[0] != XNUP_MAGIC || head[1] > out_len - 8) {
 		printf("[oosexgang] hakios: decompressed payload.gz (%lu bytes) is not an XNUP payload\n", out_len);
@@ -170,6 +183,7 @@ static int take_payload_gz(const void *data, ulong size)
 		return -E2BIG;
 	}
 	flush_dcache_range(PAYLOAD_BASE, PAYLOAD_BASE + ALIGN(xnup_size, ARCH_DMA_MINALIGN));
+	hklog("gz: flush done", xnup_size, 0);
 	payload_size = xnup_size;
 	printf("[oosexgang] hakios: payload.gz %lu -> %lu bytes at %#lx\n", size, xnup_size, PAYLOAD_BASE);
 	return 0;
@@ -210,6 +224,7 @@ static int take_container(const u8 *data, ulong size)
 			return -EINVAL;
 		}
 		/* the previous bootloader's ramdisk sits in memory U-Boot may have used since: a damaged entry is never started */
+		hklog("entry crc start", e->offset, e->size);
 		if (crc32(0, p, e->size) != e->crc32) {
 			printf("[oosexgang] hakios: %s is damaged (crc32 %08x, should be %08x)\n", name, crc32(0, p, e->size), e->crc32);
 			return -EIO;
@@ -278,6 +293,7 @@ static int do_hakios_load(struct cmd_tbl *cmdtp, int flag, int argc, char *const
 	}
 	if (size < 4)
 		return CMD_RET_FAILURE;
+	hklog("load: addr/size parsed", addr, size);
 	data = map_sysmem(addr, size);
 	magic = *(const u32 *)data;
 	if (magic == HKUB_MAGIC)
@@ -301,7 +317,10 @@ static int do_hakios_boot(struct cmd_tbl *cmdtp, int flag, int argc, char *const
 	if (*(const u32 *)map_sysmem(PAYLOAD_BASE, 4) != XNUP_MAGIC)
 		printf("[oosexgang] hakios: no payload at %#lx: the loader looks for one on its volume\n", PAYLOAD_BASE);
 	snprintf(cmd, sizeof(cmd), "bootefi %llx:%lx", (unsigned long long)loader_addr, loader_size);
-	return run_command(cmd, 0) ? CMD_RET_FAILURE : CMD_RET_SUCCESS;
+	hklog("boot: bootefi launch", (ulong)loader_addr, loader_size);
+	int rc = run_command(cmd, 0) ? CMD_RET_FAILURE : CMD_RET_SUCCESS;
+	hklog("boot: bootefi returned", (ulong)rc, 0);
+	return rc;
 }
 
 static int do_hakios_info(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])

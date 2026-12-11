@@ -397,6 +397,25 @@ whether kernel console text reaches the panel in a full run. Images: `boot.img` 
   proven `loader_return.c` is the next bounded item, since log persistence is the only reliable channel
   past the black screen.
 
+## 2026-12-11 (night) — loader_return pstore persistence ported; v26 prepared
+
+Ported from the proven tree into the local XNU tree (`osfmk/arm64/loader_return.c`, in
+`0008-klee-crumbs.patch`, regenerated + verified `git apply --check` clean on the assembled tag):
+
+- `loader_pstore_write()`/`loader_pstore_copy()`: linearize the loader log ring into the ramoops console
+  zone (`0x6ec10000`, persistent_ram_buffer header, sig `0x43474244`), DSB after.
+- Called at every checkpoint past the ready point (`--- pstore: checkpoint N ---` markers), at
+  `loader_return` entry, at `loader_jump`, and on the `loader_return_after` timer; `loader_pstore_ready`
+  is set where `loader_return_after` is armed (VM up).
+- Bonus correctness port: the `PE_state.bootArgs != NULL` guard before parsing `bootcpu` in `loader_jump`
+  (the proven cp30 fix — without it a checkpoint-30 stop dereferences NULL; v26 kernel never tested cp30).
+
+Kernel rebuilt (mach SHA-256 `12197771…`). v26 images (all-repo builds, full-run payload with the pstore
+kernel): `boot.img` `e90cde57…`, `init_boot.img` `7bdd7448…`, both `avbtool`-verified, flash script staged.
+Verification on return: flash v26, full run (screen will blank as before), recover to Android, pull
+`/sys/fs/pstore/console-ramoops-0` — the XNU log tail (through cp91 and beyond) should now survive, which
+is the channel for all further userspace/display debugging.
+
 ## 2026-12-11 (evening) — full run: silent after `execve`, pstore log ends at checkpoint 91
 
 Checkpoint-0 payload (proven kernel/loader, `loader_return_after=120`, `init_boot.img` SHA-256 `02606d8f…`):

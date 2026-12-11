@@ -1,0 +1,4 @@
+# U-Boot default-env text files are parsed byte-exactly by hush at boot:
+# a CR before the LF makes the last token of bootcmd unparseable and
+# nothing in the line runs. Keep them LF in the checkout.
+*.env text eol=lf

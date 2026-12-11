@@ -25,7 +25,7 @@ All values below were read from the device over adb on 2026-12-11, unless marked
 | Wi-Fi / BT | MediaTek **Connac2x** (MT7902-class) + ADIE `0x6637`; BT driver `bt_drv_6899.ko` | `dmesg` `asicConnac2x*`, `persist.vendor.connsys.*` |
 | Modem | integrated MT6899, `MOLY.NR17.R2.MP2.TC8` (NR R17) | `gsm.version.baseband` |
 | Battery | 4,448,000 µAh design counter, 4.32 A charging reported | `dumpsys battery` |
-| Bootloader | **reports locked** — user said it was unlocked but spoofed; LK answers `unlocked: no`, `secure: yes`, `tokenversion: 2`, and Android has `verifiedbootstate=green`, `vbmeta.device_state=locked`, `ro.oem_unlock_supported=0`. `fastboot oem device-info` unsupported. See PLAN.md step 0 | `fastboot getvar all` (2026-12-11) |
+| Bootloader | **unlocked, spoofed as locked by [Fenrir](https://github.com/R0rt1z2/fenrir)** — installed per the owner. LK answers `unlocked: no`, `secure: yes`, `tokenversion: 2` by design; verification is off (`sec_get_vfy_policy()` patched), so unsigned `fastboot boot`/`flash` are expected to work. Android side shows `verifiedbootstate=green`, `vbmeta.device_state=locked`. `fastboot oem device-info` unsupported. See PLAN.md step 0 | `fastboot getvar all` (2026-12-11) + owner |
 | Android | 17 (SDK 37), HyperOS `OS3.0.309.0.WPJMIXM`, A/B, dynamic partitions | `ro.build.*` |
 | Boot partitions | A/B incl. `boot`, `init_boot`, `vendorboot`, `lk`, `preloader_raw`, `vbmeta` | `ro.product.ab_ota_partitions` |
 | Mu-Silicium UEFI port | **none** (Mu-Silicium is Qualcomm-only). klee needs a MediaTek UEFI (rodin's Silicium‑Rothko lineage) | Mu-Silicium device list |

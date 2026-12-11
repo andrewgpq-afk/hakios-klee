@@ -433,6 +433,18 @@ rebuilt (`ca5986a4…`), patch regenerated + clean-apply verified; v29 images (`
 `init 8716f7a7…`) prepared, flash pending. Expected on verification: banner + `about()` output in the
 recovered pstore log, or silence proving userspace never wrote to the console.
 
+**v32 crash (fixed):** the first scripted-init build passed string literals to `run()`, whose `split()`
+edits lines in place — the first space-containing command (`echo …`) wrote into a read-only text page
+(SIGBUS, then the `initproc failed to start` panic). Fix: copy literals to a writable stack buffer first
+(`tools/qemu-init/main.c`, in the local kernel checkout).
+
+**v33 verified (2026-12-11 night): scripted userspace commands all pass.** Panel shows the full sequence —
+banner + `about`, `klee bringup: scripted commands`, `about` again, `hello from pid1`,
+`up 0 min 0 s, since 1796989072 (seconds since 1970)`, `ps` listing pid 1 `launchd` + `kernel_task`,
+`kern.version` sysctl — ending at the interactive `#` prompt. Remaining frontiers: console input
+(buttons/touch/USB HID — the shell currently blocks on read), multi-core, persistent storage, and the
+real launchd/dyld root.
+
 **v29 verified:** banner recovered from pstore (`user space: /sbin/launchd, pid 1 … memory 4863 MB …
 a shell on the console`) — userspace runs and blocks on console input. The same run's white-flash paint
 (top 200 rows at framebuffer map) **was visible** on the panel before blanking: scanout is alive at

@@ -211,3 +211,26 @@ proven Dec-8 U-Boot binary (`9c36b62a…`) with the v2 loader/payload (SHA-256 `
 
 Phone state after these tests: Android on slot `a` (recovered each time with `fastboot --set-active=a`); slot B
 holds v4 `boot_b` + v2 `init_boot_b`. `lk`, `preloader` and `vbmeta` were never written.
+
+## 2026-12-11 (later still) — proven U-Boot binary boots the chain into XNU
+
+`boot_b` rebuilt with the proven Dec-8 U-Boot binary (SHA-256 `9c36b62a…`, built in the `android-tools` tree)
+carrying the v2 loader/payload flashed cleanly, and the phone booted into the XNU environment (seen on screen).
+pmsg after recovery confirms the whole chain with this repo's images:
+
+``
+[klee-uboot] stage2: reloc=0xb6f82000 top=0xb7000000 wdt=0x0000017c->0x0000017c
+[klee-uboot] fdt=0x47c80000 rd=0x66f00000..0x693efc78 w0=0x184c2102
+[klee-uboot] hkub=0x6794129b -> stage=0x60000000 sz=0x6b224a (7021130 B)
+[klee-uboot] stage3: hakios load OK -> launching loader.efi
+``
+
+So the post-`board_late_init` hang is specific to the U-Boot built from the `hakios-uefi` tree; the `android-tools`
+build of the same `2026.07-dirty` sources passes through it. Future U-Boot rebuilds should use the `android-tools`
+tree (the scratch workspace's `build-uboot-klee.sh` recipe) until the tree difference is bisected. The XNU console
+ring was overwritten by Android's next boot, so checkpoint 50 itself is evidenced by the on-screen XNU environment
+and the `stage3` line, not a recovered XNU log.
+
+Next: a checkpoint-0 (full-run) payload with `loader_return_after=90` in `init_boot_b` (signed, `avbtool`-verified),
+`boot_b` unchanged — aiming for the Dec-10 frontier (checkpoint 91, `/sbin/launchd` `execve` returns 0) with this
+repo's kernel build.

@@ -341,6 +341,22 @@ rebuilt kernel** (`init_boot.img` SHA-256 `b317656b…`, log tail identical to t
 `board_late_init` (proven `android-tools` build works); bisecting that tree difference is next, then display
 scanout / console input.
 
+## 2026-12-11 (night) — U-Boot hang root-caused: CRLF in the env text file
+
+The `hakios-uefi`-built U-Boot freezes after `board_late_init` (pmsg `stage2b` present, `stage2c` bootcmd-start
+absent, no `hakios load` breadcrumb). Tree/config diffs against the proven `android-tools` build turned up
+nothing load-bearing (effective configs identical except the dead `MTK_MEM_MAP_DDR_SIZE`; the hakios-uefi-only
+patches are compiled out with `CONFIG_USB` off). The cause is in this repo: `hakios-klee.env` had CRLF line
+endings on disk (Windows checkout). U-Boot's default-env text parser keeps the `\r`, so the last token of
+`bootcmd` is `done\r`, hush rejects the whole line at parse time, and autoboot drops to a silent prompt
+(`stdin=nulldev`) — frozen strip, nothing runs.
+
+Fix: env file converted to LF and `.gitattributes` now pins `*.env text eol=lf` (the git blob was already LF;
+the Windows checkout's `autocrlf` was re-adding CRs, which the WSL build then copied verbatim). U-Boot rebuilt
+from the `hakios-uefi` tree with the LF env and repacked (v22: `boot.img` SHA-256 `2830f1d9…`,
+`init_boot.img` `a4e297ef…`, both `avbtool`-verified) — **flash verification pending** (phone disconnected
+mid-session). Expected on flash: strip → bootcmd → loader screen → `STOPPED AT CHECKPOINT 50`.
+
 ## 2026-12-11 (evening) — full run: silent after `execve`, pstore log ends at checkpoint 91
 
 Checkpoint-0 payload (proven kernel/loader, `loader_return_after=120`, `init_boot.img` SHA-256 `02606d8f…`):

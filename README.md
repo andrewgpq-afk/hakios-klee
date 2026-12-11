@@ -14,7 +14,7 @@ unproven (screen goes black). See `docs/validation.md` for what is proven and ho
 
 | Area | State | Note |
 |---|---|---|
-| Boot chain | **boots to checkpoint 91 (repo kernel build)** | crumb sites 70–91 ported into the local XNU tree and rebuilt: cp73 + cp91 hold, `execve(/sbin/launchd) returned 0`. Remaining build gap: `hakios-uefi`-built U-Boot hangs before bootcmd (proven `android-tools` build works) |
+| Boot chain | **boots to checkpoint 91 (repo kernel build)** | crumb sites 70–91 ported into the local XNU tree and rebuilt: cp73 + cp91 hold, `execve(/sbin/launchd) returned 0`. Remaining build gap: `hakios-uefi`-built U-Boot hang root-caused to CRLF in the env text file (fixed to LF + `.gitattributes`; rebuilt, flash verification pending) |
 | Memory map | **verified** | `/proc/iomem` + `/chosen`: 8 GiB, 5.87 GiB exposed in 3 clean banks |
 | Display | **U-Boot console prepared** | framebuffer `0xfc990000`, 1268×2756, stride 1280×4 (unconfirmed) |
 | Storage | not started | UFS `0x112b0000` (same controller as rodin) |
@@ -37,10 +37,9 @@ The image lands in `build/images/klee/` of the kernel checkout. On klee `fastboo
 port boots from slot B:
 
 ```sh
-# U-Boot for boot_b: build poco/klee from this repo's uefi-profiles. NOTE (2026-12-11): the
-# hakios-uefi tree build hangs after board_late_init, before bootcmd; the proven binary came
-# from the android-tools U-Boot tree (see docs/validation.md). Until that is bisected, prefer
-# a known-good u-boot.bin.
+# U-Boot for boot_b: build poco/klee from this repo's uefi-profiles (hakios-uefi tree).
+# Keep hakios-klee.env LF (.gitattributes pins it): CRLF breaks hush's bootcmd parse
+# and U-Boot hangs after board_late_init — see docs/validation.md.
 HAKIOS_PROFILE_ROOT=/path/to/hakios-klee/uefi-profiles u-boot/build.sh poco/klee
 
 # XNUP payload (mkpayload form: kernel= + ramdisk= entries) and the loader built for this

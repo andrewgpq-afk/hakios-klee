@@ -11,6 +11,7 @@ Cloned side by side under `refs/`. Pins are the default-branch heads on 2026-12-
 | — | oosexgang/hakios-uefi | `93e98ee8f8b9` (main) | Mu-Silicium-derived firmware that starts the loader (Qualcomm today; the MTK path is rodin's `Silicium-Rothko`). |
 | — | dianjianhang/UniXNU-mt6899-common | `1908553791d7` (main) | SoC layer (`mt6899.dtsi`) from the vendor DTB — GIC/timer/topology values. |
 | — | woaphone/UniXNU-rothko | `d5808a2aec90` (main) | K70 Ultra (MT6989) — the furthest-along MediaTek UEFI effort, ancestor of everything above. |
+| — | xiaomi-klee-devs (org) | manifests `android/lineage-24.0` (device), `kernel/lineage-23.2` (kernel) | Android/Lineage klee sources: `android_kernel`, `android_kernel_device_modules`, `android_vendor_mediatek_kernel_modules`, TWRP tree. Hardware reference for panel/Novatek touch/PMIC details when those drivers come up; not part of the XNU build. |
 | — | klee-devs/device_xiaomi_klee-kernel | *(exists; API 422 on pin — check by clone)* | klee vendor kernel tree: panel LCM driver, Novatek touch driver, DTBs. Primary source for plan steps 1/3/4. |
 | — | rakarizaldy-id/android_device_xiaomi_klee-recovery | — | klee device tree (TWRP 16) — partitions, fstab, DTBs. |
 
@@ -21,4 +22,4 @@ Cloned side by side under `refs/`. Pins are the default-branch heads on 2026-12-
 - `porting-get rodin` — UniXNU skeleton, MTK UFS/panel notes.
 - `references --area metal` — Mali Metal via **HakiosMetal / AIR→NIR→Panfrost** on Mali-G71/G77/G57 (`note8`, `s20`, `realme-8i`); PanVK route exists (`s9`, `pixel-6a` on G78). G720 is CSF, so **Panthor/PanVK**, not Panfrost.
 
-Not in the tracker at all: `klee` (no device, no repo, no porting record).
+- device `poco-x8-pro` — this port (registered 2026-12-11, repo `andrewgpq-afk/hakios-klee`); `boot` in-progress (checkpoint 91, `execve` 0; see `docs/validation.md`).

@@ -320,6 +320,27 @@ So this repo's own kernel build now reaches the proven frontier. Remaining build
 return-trampoline fault and the `hakios-uefi` U-Boot hang (both bisected to build-tree differences; proven
 binaries work for both). Next: bisect those two, then display scanout / console input for userspace.
 
+## 2026-12-11 (late) — loader fault fixed: stale fb_base + missing hold loop
+
+The `f6255b6` loader fault bisected to two build-tree differences, neither in `return.c` (identical):
+
+- **Platform mis-detection.** The kernel-tree copy of `board.dts` was stale (`fb-base = 0xfcc20000`, the rodin
+  value), so the generated `platform_klee.fb_base` never matched the GOP framebuffer at `0xfc990000` and the
+  loader ran as `qemu-virt` (no watchdog line, `serial=3` added, cores "not the kernel's to take"). Syncing the
+  repo's current `board.dts`/`soc.dtsi` into the kernel tree fixed detection (`platform klee`, all 8 cores).
+- **No hold loop.** The `f6255b6` `loader.c` calls `reboot()` after `run_kernel()` returns; the proven loader
+  holds forever petting the watchdog (`kernel handoff returned; holding in loader`). With platform fixed but no
+  hold, the phone bootlooped through the reset. Restoring the hold loop fixed that.
+
+(The `clean_mapped_dcache` rename in `run.c` was exonerated by a single-variable revert test — still dumped —
+and is currently reverted to `clean_dcache` in the local tree; either is fine.)
+
+Result: cp50 holds with our loader (screen identical to proven), then **cp91 holds with our loader + our
+rebuilt kernel** (`init_boot.img` SHA-256 `b317656b…`, log tail identical to the proven run:
+`execve(/sbin/launchd) returned 0`). The only remaining build gap is the `hakios-uefi`-built U-Boot hang after
+`board_late_init` (proven `android-tools` build works); bisecting that tree difference is next, then display
+scanout / console input.
+
 ## 2026-12-11 (evening) — full run: silent after `execve`, pstore log ends at checkpoint 91
 
 Checkpoint-0 payload (proven kernel/loader, `loader_return_after=120`, `init_boot.img` SHA-256 `02606d8f…`):

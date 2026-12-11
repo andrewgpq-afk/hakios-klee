@@ -284,6 +284,42 @@ recount fix, loader pstore) into the `hakios-xnu-kernel` build so this repo's ow
 the `hakios-uefi` U-Boot hang, and find why the `f6255b6` loader build's return trampoline faults. Launchd
 userspace past `execve` remains unproven (screen goes black; dyld/libSystem boundary per the prior workspace).
 
+## 2026-12-11 (late) — crumbs ported: this repo's kernel build reaches checkpoint 91
+
+The blank-after-57 behaviour of the `hakios-xnu-kernel@f6255b6` build was simply missing checkpoint sites past
+57 — the kernel ran blind into the next segment. Ported from the proven scratch tree into the local XNU tree
+(`/home/andrew/xnu-12377-hakios`, on its `hakios` branch; to be upstreamed via `kernel/export.sh`):
+
+- `osfmk/arm/arm_init.c`: `loader_checkpoint(70)` before the `/chosen` dram lookups, `(71)` after, `(72)` past
+  `arm_vm_init`, `(73)` past `PE_consistent_debug_inherit`.
+- `bsd/dev/board/drivers.c`: `extern` decl + `loader_checkpoint(84)` at the end of `hakios_drivers_init`
+  (the proven 80–83 sites sit inside MTK-gated blocks this build doesn't have).
+- `bsd/kern/bsd_init.c`: `extern` decl + `(85)` after `hakios_drivers_init()`, `(86)` before `siginit`,
+  `(87)` before the "done" kprintf, `(88)` after `vm_init_before_launchd()`.
+- `bsd/kern/kern_exec.c`: `extern` decl + `(90)` before the init `execve`, the execve wrapped to
+  `loader_log_line("hakios: execve(%s) returned %d")`, `(91)` when the path is `/sbin/launchd`.
+
+The recount CPU-kind fix needs no port: the `f6255b6` tree already carries the equivalent upstream variant
+(`_recount_cpu_kind_count = highest kind bit + 1`, so the tracks allocation matches the slot indexing).
+
+Rebuilt (`kernel/build.sh`, mach SHA-256 `e3791be4…`, same 19,489,560 bytes) and tested with the proven
+loader/U-Boot: **cp73 holds** (`STOPPED AT CHECKPOINT 73`), then **cp91 holds** — loader-screen log:
+
+``
+GenericARMPE: all 1 processors are running (R): the scheduler is told
+MiniFairPlay: the service is up
+board: klee (POCO X8 Pro, mt6899): no features listed
+rtc: this board's board file names no clock of a PMIC (rtc { }): none read
+backlight: board klee, backend none, level 600
+thermal: this board's file has no thermal { } (...board.dts): nothing read
+hakios: execve(/usr/appleinternal/sbin/launchd.development) returned 2
+hakios: execve(/sbin/launchd) returned 0
+``
+
+So this repo's own kernel build now reaches the proven frontier. Remaining build gaps: the `f6255b6` loader's
+return-trampoline fault and the `hakios-uefi` U-Boot hang (both bisected to build-tree differences; proven
+binaries work for both). Next: bisect those two, then display scanout / console input for userspace.
+
 ## 2026-12-11 (evening) — full run: silent after `execve`, pstore log ends at checkpoint 91
 
 Checkpoint-0 payload (proven kernel/loader, `loader_return_after=120`, `init_boot.img` SHA-256 `02606d8f…`):

@@ -14,7 +14,7 @@ unproven (screen goes black). See `docs/validation.md` for what is proven and ho
 
 | Area | State | Note |
 |---|---|---|
-| Boot chain | **boots to checkpoint 91** | proven U-Boot + loader + kernel packaged by `tools/mkimages.py --avb`; pstore log shows cp88→91, `execve` 0. Open gaps vs proven builds: `f6255b6` loader return-trampoline fault, `f6255b6` kernel blanks after cp57 (no crumb sites/recount fix), `hakios-uefi` U-Boot hangs before bootcmd |
+| Boot chain | **boots to checkpoint 91 (repo kernel build)** | crumb sites 70–91 ported into the local XNU tree and rebuilt: cp73 + cp91 hold, `execve(/sbin/launchd) returned 0`. Remaining build gaps: `f6255b6` loader return-trampoline fault, `hakios-uefi` U-Boot hang before bootcmd (proven binaries work for both) |
 | Memory map | **verified** | `/proc/iomem` + `/chosen`: 8 GiB, 5.87 GiB exposed in 3 clean banks |
 | Display | **U-Boot console prepared** | framebuffer `0xfc990000`, 1268×2756, stride 1280×4 (unconfirmed) |
 | Storage | not started | UFS `0x112b0000` (same controller as rodin) |

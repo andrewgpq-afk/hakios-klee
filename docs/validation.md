@@ -468,6 +468,13 @@ core, full scripted sequence passes, `hw.ncpu` still reports 2 from the DT. So s
 started by whoever GenieZone allows — next test is `bootcpu=7` (loader's own `run_on_other_cpu` CPU_ON
 path, which the proven chain never exercised either since it always booted core 0).
 
+**v40 (2026-12-11 late): loader CPU_ON works, kernel secondary entry faults.** `bootcpu=7 cpus=8`: loader
+starts core 700 (`the firmware answers 0 to the request to start it`), PAC probe runs, then
+`EARLY KERNEL EXCEPTION: esr=8600000a elr=0 far=0` and back to loader hold — the identical signature to
+the December main-kernel attempt. Secondary entry (trampoline → kernel reset vector) is the open SMP
+problem; 1-CPU boot remains the stable path. Parked here pending a trampoline/register-contract audit
+(loader `othercore.c` vs kernel `start.s` secondary path) — not blocking userspace work on core 0.
+
 **v36/v37 (2026-12-11 night): threads hang on 1 CPU; multi-core hangs at secondary bring-up.**
 v36 (`threads 2` isolated): freezes at `threads-start` — no panic, no output; the thread create/join
 path never completes with `cpus=1`. v37 (`cpus=8`, same builds): boot stops right after

@@ -8,12 +8,12 @@ which boots XNU `12377.121.6` bare-metal to `/sbin/launchd` on that phone.
 
 ## Status
 
-**Scaffold. Nothing has booted on klee yet.** The bootloader currently reports locked (`fastboot getvar unlocked` → `no`,
-`secure: yes`, `verifiedbootstate=green`), so no image has been booted. Everything below is the plan, not a claim.
+**Early bring-up. XNU has reached checkpoint 91 through the prior workspace's slot-B chain; this repo's signed
+slot-B images are built but not yet flashed.** See `docs/validation.md` for what is proven and how.
 
 | Area | State | Note |
 |---|---|---|
-| Boot chain | **images built, not flashed** | U-Boot v2026.07 + `boot.img`/`init_boot.img` (v4) built for klee; slot B untouched so far |
+| Boot chain | **signed images built, flash pending** | footer-less images were rejected (`invalid vbmeta header`); `mkimages.py --avb` now emits partition-sized, test-key-signed images |
 | Memory map | **verified** | `/proc/iomem` + `/chosen`: 8 GiB, 5.87 GiB exposed in 3 clean banks |
 | Display | **U-Boot console prepared** | framebuffer `0xfc990000`, 1268×2756, stride 1280×4 (unconfirmed) |
 | Storage | not started | UFS `0x112b0000` (same controller as rodin) |
@@ -39,11 +39,12 @@ port boots from slot B:
 # U-Boot (hakios-uefi checkout, profile from this repo)
 HAKIOS_PROFILE_ROOT=/path/to/hakios-klee/uefi-profiles u-boot/build.sh poco/klee
 
-# the two slot-B images (this repo's tool)
+# the two slot-B images (this repo's tool; --avb adds the LK chain footer,
+# without it LK rejects the boot image before U-Boot runs)
 python3 tools/mkimages.py \
   --u-boot build/u-boot-klee/u-boot.bin --dtb build/u-boot-klee/u-boot.dtb \
   --loader arch/arm64/boot/loader.efi --payload build/images/klee/klee.payload \
-  --out-dir images/slot-b
+  --out-dir images/slot-b --avb
 
 fastboot flash boot_b images/slot-b/boot.img
 fastboot flash init_boot_b images/slot-b/init_boot.img

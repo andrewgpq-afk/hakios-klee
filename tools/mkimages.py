@@ -27,11 +27,20 @@ Header layout (AOSP boot image v4, header_size 1584, page 4096):
   0 magic[8] | 8 kernel_size | 12 ramdisk_size | 16 os_version
   20 header_size | 24 reserved[4] | 40 header_version
   44 cmdline[1536] | 1580 signature_size
+
+LK on this phone chains slot B through its own `vbmeta_b`, so each image must also
+carry a parseable AVB hash footer at the end of the partition. Use `--avb` to add
+one with the AOSP test key (the same footer shape the device already boots); a
+plain image is rejected with `boot_b: Error verifying vbmeta image: invalid
+vbmeta header` before U-Boot ever runs.
 """
 import argparse
 import gzip
 import hashlib
+import os
 import struct
+import subprocess
+import sys
 import zlib
 from pathlib import Path
 
@@ -79,6 +88,26 @@ def boot_image(kernel, ramdisk):
     return page(header) + page(kernel) + page(ramdisk)
 
 
+def add_avb_footer(avbtool, key, image, partition, partition_size):
+    """Append the AVB hash footer LK needs to chain this partition.
+
+    The footer pads the image file to the full partition size, so the flashed
+    file and the partition read back with the same SHA-256.
+    """
+    cmd = [sys.executable, str(avbtool), "add_hash_footer",
+           "--image", str(image),
+           "--partition_name", partition,
+           "--partition_size", str(partition_size),
+           "--algorithm", "SHA256_RSA4096",
+           "--key", str(key),
+           "--prop", f"com.android.build.{partition}.os_version:15",
+           "--prop", f"com.android.build.{partition}.security_patch:2026-08-01"]
+    subprocess.run(cmd, check=True)
+    data = image.read_bytes()
+    print(f"{image}: {len(data)} bytes (AVB footer for {partition})"
+          f"  SHA256 {hashlib.sha256(data).hexdigest()}")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--u-boot", type=Path, required=True, help="u-boot.bin (AArch64 ARMd image)")
@@ -88,6 +117,16 @@ def main():
     p.add_argument("--out-dir", type=Path, default=Path("build/images"))
     p.add_argument("--partition-limit", type=int, default=8 * 1024 * 1024,
                    help="init_boot partition size in bytes (default 8 MiB)")
+    p.add_argument("--boot-partition-size", type=int, default=64 * 1024 * 1024,
+                   help="boot partition size in bytes (default 64 MiB)")
+    p.add_argument("--avb", action="store_true",
+                   help="add an AVB hash footer with the AOSP test key, so LK can"
+                        " chain each image; required for a slot-B flash on klee")
+    p.add_argument("--avbtool", type=Path, default=Path.home() / "android-tools/avb/avbtool.py",
+                   help="avbtool.py (default ~/android-tools/avb/avbtool.py)")
+    p.add_argument("--avb-key", type=Path,
+                   default=Path.home() / "android-tools/avb/test/data/testkey_rsa4096.pem",
+                   help="RSA4096 test key for the footer signature")
     a = p.parse_args()
 
     ub = a.u_boot.read_bytes()
@@ -121,6 +160,20 @@ def main():
     if len(init_boot) > a.partition_limit:
         p.error(f"init_boot.img is {len(init_boot)} bytes, larger than the "
                 f"{a.partition_limit}-byte partition")
+
+    if a.avb:
+        if not a.avbtool.is_file():
+            p.error(f"--avbtool not found: {a.avbtool}")
+        if not a.avb_key.is_file():
+            p.error(f"--avb-key not found: {a.avb_key}")
+        # the footer vbmeta (~2.3 KiB) must fit inside the partition too
+        if len(init_boot) > a.partition_limit - 8192:
+            p.error(f"init_boot.img is {len(init_boot)} bytes; no room for the "
+                    f"AVB footer inside the {a.partition_limit}-byte partition")
+        add_avb_footer(a.avbtool, a.avb_key, a.out_dir / "boot.img",
+                       "boot", a.boot_partition_size)
+        add_avb_footer(a.avbtool, a.avb_key, a.out_dir / "init_boot.img",
+                       "init_boot", a.partition_limit)
 
 
 if __name__ == "__main__":

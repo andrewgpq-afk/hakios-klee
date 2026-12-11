@@ -51,7 +51,7 @@ therefore goes to slot `b` and Android stays on slot `a`.
 `vbmeta_a/b`, `vbmeta_system_a/b`, `vbmeta_vendor_a/b`, `lk_a/b`, `preloader_raw_a/b`, `nvram`, `nvdata`, `persist`
 (576 MB, SHA-256 manifest). Kept outside the repository.
 
-## 2026-12-11 � loader identity, U-Boot and the slot-B images
+## 2026-12-11 — loader identity, U-Boot and the slot-B images
 
 The iOS 27.2 (24B119) device tree was taken from the owner's IPSW
 (`iPhone13,2,iPhone13,3_27.2_24B119_Restore.ipsw`, `d53gap`) and decoded to `~/ios27/DeviceTree.bin`; it stays
@@ -81,4 +81,94 @@ init_boot.img  7,020,544 bytes  SHA256 dd0fa08424912066a4188fe6663030fe655675661
 
 Verified host-side: the gzip kernel expands to exactly `u-boot.bin` (ARMd at 0x38) plus the 6,256-byte DTB, and
 both HKUB entries (`payload.gz` 6,911,796 bytes, `loader` 97,280 bytes) have correct CRC-32. `init_boot.img` is
-below the 8 MiB partition. **Nothing has been flashed or booted on klee.**
+below the 8 MiB partition. **This section is host-side only; the first slot-B flash is recorded below.**
+
+## 2026-12-11 — the blocker is a missing AVB footer, not LK enforcement
+
+The first slot-B flash booted nothing. `tools/mkimages.py` wrote `boot.img` and `init_boot.img` as plain Android
+boot images and stopped there — neither has an AVB footer. `lk_b` then logged, in `expdb`:
+
+``
+avb_slot_verify.c:888: ERROR: vbmeta_b: Public key used to sign data rejected.
+avb_slot_verify.c:790: ERROR: boot_b: Error verifying vbmeta image: invalid vbmeta header
+[PROFILE] ::: load boot image takes 4 ms
+``
+
+U-Boot never ran (`load boot image takes 4 ms`; a normal boot is 326 ms). The second line is the fatal one: the
+`boot` chain descriptor in `vbmeta_b` points at the partition, and the tail of the partition no longer contains a
+parseable vbmeta.
+
+The read-only backups taken before the flash show what slot B held and what this device already boots:
+
+| partition | bytes | SHA-256 |
+| --- | ---: | --- |
+| `boot_b` | 67,108,864 | `26c154956169aef4d155e4a7ddeb44f96de1f6ad530aca8ff300d238e57fb340` |
+| `init_boot_b` | 8,388,608 | `db0dbea75c5c7170897ba44f58464d0b8194900becc8c487adb99861bb7d1ce0` |
+| `vbmeta_b` | 8,388,608 | `e335b17197c76d95055c8ce177e25960eae5a09412f0e0ea9081d78aaf0eb06c` |
+
+`boot_b` is a 64 MiB Android boot v4 image whose kernel is the LZ4 U-Boot payload; `init_boot_b` is an 8 MiB image
+whose ramdisk is the HKUB container. Both carry a `SHA256_RSA4096` AVB hash footer made with the AOSP test key
+(`testkey_rsa4096.pem`, public-key SHA-1 `2597c218aae470a130f61162feaae70afd97f011`):
+
+``
+$ avbtool info_image --image boot_b.img
+Footer version:           1.0
+Image size:               67108864 bytes
+Original image size:      262144 bytes
+VBMeta offset:            262144
+VBMeta size:              2240 bytes
+Algorithm:                SHA256_RSA4096
+Descriptors:
+    Hash descriptor:
+      Image Size:            262144 bytes
+      Partition Name:        boot
+``
+
+These exact bytes were on slot B before this flash, and the local prior workspace records that chain booting to
+checkpoint 91 (its captured pstore console contains `--- pstore: checkpoint 88 ---`,
+`hakios: execve(/sbin/launchd) returned 0` and `--- pstore: checkpoint 91 ---`). `vbmeta_b` was never written — its
+SHA-256 still matches the pre-flash baseline above. So `lk_b` is not rejecting the *key*: the device is unlocked and
+was already booting test-key-signed images. It rejects a boot image whose chained vbmeta is missing or malformed.
+
+Correction to the earlier note in this file: the failure was not "stock `lk_b` enforces OEM AVB". The images simply
+lacked a footer. Rebuilding both with `avbtool add_hash_footer --partition_size` (64 MiB for `boot`, 8 MiB for
+`init_boot`) and the same test key reproduces the shape the phone has already booted. That is the next step and it
+involves no `lk`, `preloader` or `vbmeta` write.
+
+## 2026-12-11 — slot-B readback, and signed images from `mkimages.py --avb`
+
+Read back from the phone after the failed flash (root, read-only; on-device hashes re-checked locally):
+
+| partition | full-partition SHA-256 | content |
+| --- | --- | --- |
+| `boot_b` | `c4385d5972b0589de9ecb65611fa49f95465bfe079e9cc2213bfaa86e13fe690` | this repo's footer-less `boot.img` (first 7,208,960 bytes) + the old proven footer still at the partition tail |
+| `init_boot_b` | `ea0928cc9a81e0febfc08750e0ec9c8a23db6eb21555f09305a59793493ec563` | this repo's footer-less `init_boot.img` (first 7,020,544 bytes) + the old proven tail |
+| `vbmeta_b` | `e335b17197c76d95055c8ce177e25960eae5a09412f0e0ea9081d78aaf0eb06c` | unchanged from the pre-flash baseline |
+
+So two things were wrong with the first flash, not one: the images had no footer, **and** flashing a short file did
+not erase the partition tail, so the stale footer from the previously installed chain still sat at the end pointing
+into unrelated bytes. A correct image must be partition-sized with its own footer at the end. (The `expdb` LK log's
+last slot-B attempts are the two `invalid vbmeta header` failures at `load boot image takes 6 ms`; the Android
+pstore rings were overwritten by Android's next boot, as before, so no XNU log survives from those attempts.)
+
+`tools/mkimages.py` now does this itself with `--avb` (adds the `SHA256_RSA4096` test-key hash footer and pads to
+the partition size). Rebuilt host-side from the same U-Boot/payload inputs — the plain image parts are unchanged
+(SHA-256 `3a1c6347…` / `dd0fa084…`), the signed files are:
+
+``
+boot.img       67,108,864 bytes  SHA256 d210c07820c754fbabcd21524bb687b7115cbb9066610f5f333d2775d8c671df
+init_boot.img   8,388,608 bytes  SHA256 271cec733b0d0ca25b23c950b5cda4a2e5643ca25ac1e8fde6b9c2c3456bd2e0
+``
+
+``
+$ avbtool verify_image --image boot.img --key testkey_rsa4096.pem
+vbmeta: Successfully verified footer and SHA256_RSA4096 vbmeta struct in boot.img
+boot: Successfully verified sha256 hash of boot.img for image of 7208960 bytes
+$ avbtool verify_image --image init_boot.img --key testkey_rsa4096.pem
+vbmeta: Successfully verified footer and SHA256_RSA4096 vbmeta struct in init_boot.img
+init_boot: Successfully verified sha256 hash of init_boot.img for image of 7020544 bytes
+``
+
+**These signed images have not been flashed yet** — slot B still holds the footer-less pair above. Flashing them
+(and confirming the chain reaches XNU) is the next step; it writes only `boot_b`/`init_boot_b`, never `lk`,
+`preloader` or `vbmeta`.

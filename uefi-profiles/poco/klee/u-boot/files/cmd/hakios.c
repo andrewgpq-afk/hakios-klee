@@ -266,6 +266,7 @@ static int do_hakios_load(struct cmd_tbl *cmdtp, int flag, int argc, char *const
 	const void *data;
 	u32 magic;
 
+	hklog("load: entry", (ulong)argc, 0);
 	/* what bootcmd runs once this has taken an image: the loader, unless the image's own environment says otherwise */
 	if (!env_get("hakios_start"))
 		env_set("hakios_start", "hakios boot");

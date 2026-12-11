@@ -415,6 +415,7 @@ int board_late_init(void)
 	/* Start vidconsole below direct-FB lines (7 * 32 = y >= 224) */
 	printf("\n\n\n\n\n\n\n%s", msg);
 	video_sync_all();
+	KLEE_pmsg_puts("[KLEE-uboot] stage2b: board_late_init done\n");
 
 	return 0;
 }
@@ -424,6 +425,10 @@ static int do_KLEE_mark(struct cmd_tbl *cmdtp, int flag, int argc, char *const a
 	if (argc != 2)
 		return CMD_RET_USAGE;
 
+	if (!strcmp(argv[1], "start")) {
+		KLEE_pmsg_puts("[KLEE-uboot] stage2c: bootcmd start\n");
+		return CMD_RET_SUCCESS;
+	}
 	if (!strcmp(argv[1], "ok")) {
 		KLEE_fb_rect(610U, 34U, 610U, 14U, 0xFFFFFF00U, false);	/* Yellow */
 		KLEE_fb_puts_line(3U, 0xFFFFFF00U, 0xFF000000U,

@@ -40,9 +40,12 @@
 	/*
 	 * klee has one 8 GiB memory node at 0x40000000 (8 GiB), but /proc/iomem on
 	 * 2026-12-11 shows large reserved holes. Expose only verified clean ranges
-	 * inside armv8-mem-map.c:
-	 * - Bank 0: 0x48a00000..0x6cc00000 (578 MiB clean low-DRAM; HKUB staging & loader low_dma < 4 GiB)
-	 * - Bank 1: 0xa0000000..0xb8000000 (384 MiB clean mid-DRAM; U-Boot ram_top/reloc/payload stay <= 0xb7000000)
+	 * inside armv8-mem-map.c. Order matters: fdtdec_setup_mem_size_base takes
+	 * ram_base/ram_size from the FIRST bank, so the mid-DRAM bank comes first
+	 * and gd->ram_top lands at its end (clamped to 0xb7000000), which is the
+	 * bank U-Boot relocates into and where the payload window lives:
+	 * - Bank 0: 0xa0000000..0xb8000000 (384 MiB clean mid-DRAM; ram_top/reloc/payload <= 0xb7000000)
+	 * - Bank 1: 0x48a00000..0x6cc00000 (578 MiB clean low-DRAM; HKUB staging & loader low_dma < 4 GiB)
 	 * - Bank 2: 0x101000000..0x233d80000 (4.79 GiB high-DRAM for XNU physBase..memSize; avoids the
 	 *   reserved block fc990000..ffffffff, 100000000..100ffffff and 233d80000..23dffffff)
 	 *
@@ -51,8 +54,8 @@
 	 */
 	memory@a0000000 {
 		device_type = "memory";
-		reg = <0x0 0x48a00000 0x0 0x24200000>,
-		      <0x0 0xa0000000 0x0 0x18000000>,
+		reg = <0x0 0xa0000000 0x0 0x18000000>,
+		      <0x0 0x48a00000 0x0 0x24200000>,
 		      <0x1 0x01000000 0x1 0x32d80000>;
 	};
 

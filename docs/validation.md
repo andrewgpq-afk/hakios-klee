@@ -416,6 +416,13 @@ Verification on return: flash v26, full run (screen will blank as before), recov
 `/sys/fs/pstore/console-ramoops-0` — the XNU log tail (through cp91 and beyond) should now survive, which
 is the channel for all further userspace/display debugging.
 
+**Verified 2026-12-11 (late evening):** v26 full run reached `execve(/sbin/launchd) returned 0` and the log
+survived in the ramoops console (checkpoints 56, 84–88, 90, 91 + both execve lines; no panic). Screen still
+blank after handoff on the IO-mapped build — display scanout/backlight stops at kernel entry by something
+other than cache visibility (next: audit what kernel/GZ init touches around the display clocks/power).
+With log persistence working, the init shell's post-`execve` behaviour can be debugged from code+log
+instead of photos.
+
 ## 2026-12-11 (evening) — full run: silent after `execve`, pstore log ends at checkpoint 91
 
 Checkpoint-0 payload (proven kernel/loader, `loader_return_after=120`, `init_boot.img` SHA-256 `02606d8f…`):

@@ -458,6 +458,13 @@ ring `start` instead of `start+size`, clobbering the log head). Fixed the append
 trimmed the script to end at `fork` + `echo scripted-end`: full sequence completes on panel
 (`scripted-end`, `interactive shell follows`, prompt). `threads`/`bench` retest is queued separately.
 
+**v36/v37 (2026-12-11 night): threads hang on 1 CPU; multi-core hangs at secondary bring-up.**
+v36 (`threads 2` isolated): freezes at `threads-start` — no panic, no output; the thread create/join
+path never completes with `cpus=1`. v37 (`cpus=8`, same builds): boot stops right after
+`GenericARMCPU: cpu 0 (phys id 0x0) registered` — secondary-core PSCI bring-up never acknowledges
+(no errors logged, spin-wait). Both point at SMP/scheduling bring-up: next is auditing the kernel's
+PSCI `cpu_on` path against the loader's othercore handoff (spin-table vs SMC under GenieZone).
+
 **v29 verified:** banner recovered from pstore (`user space: /sbin/launchd, pid 1 … memory 4863 MB …
 a shell on the console`) — userspace runs and blocks on console input. The same run's white-flash paint
 (top 200 rows at framebuffer map) **was visible** on the panel before blanking: scanout is alive at
